@@ -47,10 +47,17 @@ interface LibrarianDrawerProps {
 }
 
 const STARTER_INQUIRIES = [
-  'Recommend three atmospheric novels from the library.',
-  'Which volumes explore architecture, stone, and natural light?',
-  'Suggest a quiet historical mystery or maritime novel.',
-  'What rare astronomy or navigation works are in the collection?',
+  'Help me find my next great read — ask me a few questions!',
+  'I want a gripping mystery or psychological thriller.',
+  'Recommend an immersive sci-fi or fantasy world.',
+  'Suggest a fascinating non-fiction book on science, history, or psychology.',
+];
+
+const DEFAULT_FOLLOWUP_OPTIONS = [
+  'Help me narrow down my taste',
+  'Try a different genre',
+  'Something shorter',
+  'Surprise me',
 ];
 
 function renderInlineFormatting(text: string): React.ReactNode[] {
@@ -144,6 +151,7 @@ export function LibrarianDrawer({
   const [optimisticUserMsg, setOptimisticUserMsg] = useState<string | null>(
     null
   );
+  const [dynamicOptions, setDynamicOptions] = useState<string[]>([]);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -198,6 +206,7 @@ export function LibrarianDrawer({
       const data = (await res.json()) as {
         reply?: string;
         recommendedBookIds?: string[];
+        suggestedOptions?: string[];
         error?: string;
       };
 
@@ -211,7 +220,11 @@ export function LibrarianDrawer({
       const recIds = Array.isArray(data.recommendedBookIds)
         ? data.recommendedBookIds
         : [];
+      const nextOptions = Array.isArray(data.suggestedOptions)
+        ? data.suggestedOptions
+        : [];
 
+      setDynamicOptions(nextOptions);
       await onPersistChatPair(trimmed, replyText, recIds);
     } catch (err) {
       const msg =
@@ -300,6 +313,7 @@ export function LibrarianDrawer({
               type="button"
               onClick={() => {
                 setShowHistory(false);
+                setDynamicOptions([]);
                 onNewThread();
               }}
               aria-label="Start new inquiry"
@@ -331,6 +345,7 @@ export function LibrarianDrawer({
                   key={t.id}
                   type="button"
                   onClick={() => {
+                    setDynamicOptions([]);
                     onSelectThread(t.id);
                     setShowHistory(false);
                   }}
@@ -359,13 +374,13 @@ export function LibrarianDrawer({
                   Reference Desk Greeting
                 </p>
                 <p className="text-sm text-stone-700 leading-relaxed">
-                  Welcome to the Athenaeum Reference Desk. I can help you locate
-                  volumes across our{' '}
+                  Welcome to the Athenaeum Reference Desk. Tell me what you’re in
+                  the mood for—or let me ask you a few quick questions to narrow
+                  down your taste across our{' '}
                   <span className="tabular-nums">
                     {LIBRARY_CATALOG.length}
                   </span>{' '}
-                  curated holdings, compare themes across collections, quote
-                  archival excerpts, or build a custom reading sequence.
+                  books and 10 genres.
                 </p>
               </div>
 
@@ -507,6 +522,30 @@ export function LibrarianDrawer({
 
           <div ref={scrollEndRef} />
         </div>
+
+        {/* Dynamic Contextual Response Options */}
+        {messages.length > 0 && !isSending && (
+          <div className="px-4 sm:px-5 pt-2.5 pb-2 border-t border-stone-200 bg-[#FAF9F6] shrink-0">
+            <p className="text-[10px] uppercase tracking-widest text-stone-400 mb-1.5">
+              Choose a response or type your own
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {(dynamicOptions.length > 0
+                ? dynamicOptions
+                : DEFAULT_FOLLOWUP_OPTIONS
+              ).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => void sendInquiry(option)}
+                  className="px-2.5 py-1 text-xs bg-white border border-stone-200 text-stone-700 hover:border-[#1B3B6F] hover:text-[#1B3B6F] transition-colors text-left"
+                >
+                  {option}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Input Composer */}
         <form

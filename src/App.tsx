@@ -27,20 +27,26 @@ type ActiveSection = 'catalog' | 'collections' | 'reading-room' | 'shelf';
 type SortOption = 'featured' | 'title-asc' | 'year-asc' | 'year-desc';
 
 const COLLECTION_DESCRIPTIONS: Record<CollectionName, string> = {
-  'Novels & Fiction':
-    'Historical novels, coastal mysteries, maritime epics, and contemporary literary fiction.',
-  'Literature & Letters':
-    'Epistolary editions, coastal notebooks, and contemporary essays on literary translation.',
-  'Astronomy & Science':
-    'Celestial planispheres, maritime chronometry, and optical glassmaking treatises.',
-  'Botany & Natural History':
-    'Field herbaria, Mediterranean flora plates, and high-altitude ecological surveys.',
-  'Architecture & Design':
-    'Monographs on stone proportion, courtyard daylight, borrowed scenery, and book typography.',
-  'Philosophy & History':
-    'Inquiries into memory palaces, archival indexing, and the civic ethics of slow attention.',
-  'Music & Aesthetics':
-    'Acoustic architecture of historic halls and six centuries of unaccompanied string repertoire.',
+  'Literary & Classic Fiction':
+    'Enduring novels of manners, magical realism, and contemporary literary labyrinths.',
+  'Science Fiction & Speculative':
+    'Space epics, anthropological worlds, dystopian warnings, and hard-science survival.',
+  'Fantasy & Mythology':
+    'Classic quests, mythic retellings, magic systems, and folkloric worlds.',
+  'Mystery, Thriller & Crime':
+    'Locked-room puzzles, Victorian detectives, dark academia, and psychological suspense.',
+  'Historical Fiction':
+    'Wartime resilience, multi-generational sagas, Tudor politics, and Russian hospitality.',
+  'Science, Astronomy & Nature':
+    'Cosmology, theoretical physics, Indigenous botany, and subterranean ecology.',
+  'Philosophy, History & Essays':
+    'Stoic notebooks, big-history syntheses, existential meaning, and classical strategy.',
+  'Biography, Memoir & Psychology':
+    'Memoirs of self-invention, behavioral economics, habit science, and medical reflection.',
+  'Architecture, Design & Art':
+    'Visual culture, human-centered product design, and the psychology of built spaces.',
+  'Poetry, Drama & Letters':
+    'Epistolary counsel, Homeric epic verse, and luminous nature poetry.',
 };
 
 export default function App() {
@@ -103,8 +109,11 @@ export default function App() {
         book.author,
         book.collection,
         book.callNumber,
+        book.pacing,
         book.synopsis,
         ...book.subjects,
+        ...book.moods,
+        ...(book.similarTo ?? []),
       ]
         .join(' ')
         .toLowerCase();
@@ -343,7 +352,7 @@ export default function App() {
                     Disciplines
                   </span>
                   <span className="text-sm font-medium text-stone-900 tabular-nums mt-0.5 block">
-                    {COLLECTIONS.length} Archival Collections
+                    {COLLECTIONS.length} Curated Genres
                   </span>
                 </div>
                 <div>

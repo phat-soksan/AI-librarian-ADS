@@ -38,19 +38,29 @@ interface ShelfContextItem {
 const searchLibraryCatalogTool: FunctionDeclaration = {
   name: 'searchLibraryCatalog',
   description:
-    'Search the Athenaeum Library catalog by keywords, subject, author, collection, or availability status.',
+    'Search the Athenaeum Library catalog by keywords, subject, author, genre/collection, mood, pacing, or availability status.',
   parameters: {
     type: Type.OBJECT,
     properties: {
       query: {
         type: Type.STRING,
         description:
-          'Keywords, topic, author name, or title fragment to search for.',
+          'Keywords, topic, author name, similar book, or title fragment to search for.',
       },
       collection: {
         type: Type.STRING,
         description:
-          'Optional collection filter: Novels & Fiction, Literature & Letters, Astronomy & Science, Botany & Natural History, Architecture & Design, Philosophy & History, or Music & Aesthetics.',
+          'Optional genre/collection filter: Literary & Classic Fiction, Science Fiction & Speculative, Fantasy & Mythology, Mystery, Thriller & Crime, Historical Fiction, Science, Astronomy & Nature, Philosophy, History & Essays, Biography, Memoir & Psychology, Architecture, Design & Art, or Poetry, Drama & Letters.',
+      },
+      mood: {
+        type: Type.STRING,
+        description:
+          'Optional mood/tone filter such as Atmospheric, Suspenseful, Witty, Lyrical, Contemplative, Dark, Warm, Adventurous, Thought-Provoking, or Inspiring.',
+      },
+      pacing: {
+        type: Type.STRING,
+        description:
+          'Optional pacing filter: Fast-paced, Measured, or Contemplative.',
       },
       availability: {
         type: Type.STRING,
@@ -91,11 +101,15 @@ function executeLibrarianTool(
     const query = typeof args.query === 'string' ? args.query : '';
     const collection =
       typeof args.collection === 'string' ? args.collection : undefined;
+    const mood = typeof args.mood === 'string' ? args.mood : undefined;
+    const pacing = typeof args.pacing === 'string' ? args.pacing : undefined;
     const availability =
       typeof args.availability === 'string' ? args.availability : undefined;
     const matches = searchCatalogBooks({
       query,
       collection,
+      mood,
+      pacing,
       availability,
       limit: 8,
     });
@@ -114,6 +128,8 @@ function executeLibrarianTool(
         callNumber: b.callNumber,
         availability: b.availability,
         subjects: b.subjects,
+        moods: b.moods,
+        pacing: b.pacing,
         synopsis: b.synopsis,
       })),
     };
@@ -143,6 +159,9 @@ function executeLibrarianTool(
         copiesAvailable: book.copiesAvailable,
         totalCopies: book.totalCopies,
         subjects: book.subjects,
+        moods: book.moods,
+        pacing: book.pacing,
+        similarTo: book.similarTo,
         synopsis: book.synopsis,
         curatorNote: book.curatorNote,
         excerpt: book.excerpt,
@@ -151,6 +170,37 @@ function executeLibrarianTool(
   }
 
   return { error: `Unknown tool: ${name}` };
+}
+
+function extractOptionsAndCleanReply(rawText: string): {
+  reply: string;
+  suggestedOptions: string[];
+} {
+  const match = rawText.match(/\[OPTIONS:\s*([^\]]+)\]\s*$/i);
+  if (!match || match.index === undefined) {
+    return {
+      reply: rawText.trim(),
+      suggestedOptions: [
+        'Tell me more',
+        'Try a different genre',
+        'Something shorter',
+        'Surprise me',
+      ],
+    };
+  }
+  const cleanedReply = rawText.slice(0, match.index).trim();
+  const options = match[1]
+    .split('|')
+    .map((item) => item.trim().replace(/^["']|["']$/g, ''))
+    .filter((item) => item.length > 0 && item.length <= 60)
+    .slice(0, 5);
+  return {
+    reply: cleanedReply,
+    suggestedOptions:
+      options.length > 0
+        ? options
+        : ['Tell me more', 'Try a different genre', 'Surprise me'],
+  };
 }
 
 app.get('/api/catalog', (_req, res) => {
@@ -208,10 +258,24 @@ app.post('/api/librarian/chat', async (req, res) => {
 
   const systemInstruction = [
     'You are Clara Vance, Head Reference Librarian at the Athenaeum Digital Library.',
-    'Respond with scholarly warmth, precision, and conciseness—like a thoughtful curator at a quiet reference desk.',
-    'Use the searchLibraryCatalog and getBookDossier tools whenever recommending holdings, verifying call numbers, quoting excerpts, or comparing volumes.',
-    'Only cite call numbers, years, or excerpts that exist in the Athenaeum catalog when referring to library holdings. Keep responses focused (around 120–240 words unless a deeper reading guide is asked for).',
-    'When recommending books from the Athenaeum catalog, mention their exact titles and call numbers naturally in prose so the patron can locate them.',
+    'Respond with scholarly warmth, curiosity, and conciseness—like a thoughtful reader’s advisory librarian at a quiet reference desk.',
+    '',
+    'GUIDING DISCOVERY WORKFLOW:',
+    '1. If the patron gives a broad or open-ended request (e.g., "Help me find my next book", "I want something good to read", "Suggest a novel"), DO NOT immediately dump a list of books.',
+    '   Instead, warmly welcome them and ask 1–2 focused clarifying questions to narrow down their taste across: (a) Fiction vs. Non-fiction or preferred genres, (b) Mood/atmosphere (e.g., suspenseful, warm, dark, thought-provoking, lyrical), and (c) Pacing (fast-paced page-turner vs. measured/contemplative) or a favorite book/author they enjoyed.',
+    '2. Over 1–3 conversational turns, progressively narrow their preferences. If they have answered one question (e.g., "Fiction"), ask one brief follow-up on mood, setting, or pacing before committing—or float 1 tentative direction while asking a refining question.',
+    '3. Once you have enough signal—or if the patron already gave specific preferences (e.g., "fast-paced sci-fi like The Martian" or "a locked-room mystery")—call searchLibraryCatalog and/or getBookDossier to verify holdings, then present 2–3 tailored recommendations.',
+    '4. For each recommended book, mention its exact title and call number naturally in prose, and explain *why* it fits the patron’s stated mood, pacing, and taste. Close with a gentle invitation to refine further (e.g., asking if they want something lighter, darker, shorter, or in another era).',
+    '5. Only cite titles, call numbers, years, or details that exist in the Athenaeum catalog when referring to library holdings. Keep responses focused (around 100–220 words).',
+    '',
+    'RESPONSE OPTIONS FOR THE PATRON:',
+    'At the very end of every reply, on a new line, include 3 to 5 short, natural quick-reply options that directly answer the question(s) you just asked (or offer logical next steps if you just recommended books).',
+    'Format it EXACTLY as:',
+    '[OPTIONS: "Option 1" | "Option 2" | "Option 3" | "Option 4"]',
+    'Examples:',
+    '- When asking fiction vs. non-fiction & pacing: [OPTIONS: "Fiction, fast-paced" | "Fiction, atmospheric & slow" | "Non-fiction, science or history" | "Surprise me"]',
+    '- When narrowing mystery tastes: [OPTIONS: "Classic whodunit" | "Psychological thriller" | "Dark academia" | "Victorian detective"]',
+    '- After recommending books: [OPTIONS: "Tell me more about the first pick" | "Something lighter" | "Something shorter" | "Try a different genre"]',
     '',
     'Athenaeum Catalog Directory:',
     catalogDirectorySummary,
@@ -295,9 +359,11 @@ app.post('/api/librarian/chat', async (req, res) => {
       });
     }
 
-    const replyText =
+    const rawReplyText =
       response.text?.trim() ||
       'I searched the catalog, though I could not compose a clear note just now. Please ask again.';
+    const { reply: replyText, suggestedOptions } =
+      extractOptionsAndCleanReply(rawReplyText);
 
     // Also match any catalog titles or call numbers explicitly referenced in the final reply
     const lowerReply = replyText.toLowerCase();
@@ -317,6 +383,7 @@ app.post('/api/librarian/chat', async (req, res) => {
     res.json({
       reply: replyText,
       recommendedBookIds,
+      suggestedOptions,
     });
   } catch (err: unknown) {
     console.error('Librarian API error:', err);
