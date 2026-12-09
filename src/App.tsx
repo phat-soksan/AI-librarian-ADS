@@ -4,8 +4,12 @@ import {
   Bookmark,
   BookOpen,
   Check,
+  LogIn,
   MessageSquare,
+  Moon,
   Search,
+  Sun,
+  User as UserIcon,
   X,
 } from 'lucide-react';
 import {
@@ -22,7 +26,9 @@ import { BookCover } from './components/BookCover';
 import { BookDetailModal } from './components/BookDetailModal';
 import { ExternalBookModal } from './components/ExternalBookModal';
 import { ExternalBooksSection } from './components/ExternalBooksSection';
+import { ForYouSection } from './components/ForYouSection';
 import { LibrarianDrawer } from './components/LibrarianDrawer';
+import { LoginModal } from './components/LoginModal';
 import { MyShelfView } from './components/MyShelfView';
 import { ReadingRoomView } from './components/ReadingRoomView';
 import type { ExternalBook } from './lib/externalBookSearch';
@@ -55,20 +61,32 @@ const COLLECTION_DESCRIPTIONS: Record<CollectionName, string> = {
 
 export default function App() {
   const {
-    user,
+    patron,
     authError,
-    handleSignIn,
+    setAuthError,
+    handleLogin,
+    handleRegister,
     handleSignOut,
     shelfMap,
     upsertShelfEntry,
     removeShelfEntry,
+    readingHistory,
+    recordReadingProgress,
+    ratingsMap,
+    bookStats,
+    rateBook,
+    themePrefs,
+    updateThemePrefs,
+    forYouShelves,
     threads,
     activeThreadId,
     messages,
     startNewThread,
     selectThread,
-    persistChatPair,
+    appendChatPair,
   } = useLibraryPersistence();
+
+  const [isLoginOpen, setIsLoginOpen] = useState(false);
 
   const [activeSection, setActiveSection] = useState<ActiveSection>('catalog');
   const [searchQuery, setSearchQuery] = useState('');
@@ -160,15 +178,15 @@ export default function App() {
   };
 
   return (
-    <div id="top" className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#1C1917]">
+    <div id="top" className="min-h-screen flex flex-col bg-[#FAF9F6] dark:bg-[#111113] text-[#1C1917] dark:text-[#E7E5E4] transition-colors">
       {/* Strict 3-Zone Top Bar Contract */}
-      <header className="border-b border-stone-200 bg-[#FAF9F6]">
+      <header className="border-b border-stone-200 dark:border-stone-800 bg-[#FAF9F6] dark:bg-[#111113]">
         <div className="max-w-7xl mx-auto px-6 sm:px-10 h-18 flex items-center justify-between gap-8">
           {/* Zone 1: Single-element Brand Wordmark */}
           <button
             type="button"
             onClick={() => setActiveSection('catalog')}
-            className="font-serif text-2xl font-semibold tracking-tight text-stone-900 whitespace-nowrap shrink-0 text-left"
+            className="font-serif text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 whitespace-nowrap shrink-0 text-left"
           >
             Athenaeum
           </button>
@@ -209,8 +227,46 @@ export default function App() {
             })}
           </nav>
 
-          {/* Zone 3: 1 Primary Action */}
-          <div className="shrink-0">
+          {/* Zone 3: Theme Toggle, Patron Login & Ask Librarian */}
+          <div className="shrink-0 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                void updateThemePrefs({
+                  siteTheme: themePrefs.siteTheme === 'dark' ? 'light' : 'dark',
+                })
+              }
+              title={themePrefs.siteTheme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              aria-label="Toggle site dark mode"
+              className="p-2 border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+            >
+              {themePrefs.siteTheme === 'dark' ? (
+                <Sun className="w-4 h-4" />
+              ) : (
+                <Moon className="w-4 h-4" />
+              )}
+            </button>
+
+            {patron ? (
+              <button
+                type="button"
+                onClick={() => setActiveSection('shelf')}
+                className="hidden sm:flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-stone-300 dark:border-stone-700 text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+              >
+                <UserIcon className="w-3.5 h-3.5" />
+                <span>{patron.displayName}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsLoginOpen(true)}
+                className="hidden sm:flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-stone-300 dark:border-stone-700 text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>Sign In</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => openLibrarianWithPrompt()}
@@ -461,6 +517,13 @@ export default function App() {
               </div>
             </section>
 
+            {/* Spotify-Style "You Might Also Like" Recommendations */}
+            <ForYouSection
+              shelves={forYouShelves}
+              onInspectBook={(book) => setInspectedBook(book)}
+              onOpenReadingRoom={handleOpenReadingRoom}
+            />
+
             {/* Full Library Stacks & Filters */}
             <section
               id="catalog-stacks"
@@ -613,7 +676,14 @@ export default function App() {
                             </button>
 
                             <p className="text-xs font-medium text-stone-700">
-                              {book.author}
+                              {book.author} ·{' '}
+                              <span className="text-amber-700 font-medium">
+                                ★ {book.onlineRating.toFixed(1)}
+                              </span>{' '}
+                              ·{' '}
+                              <span className="text-stone-500 font-normal tabular-nums">
+                                {((book.downloadCount + book.onlineReaderCount + (bookStats.readerCounts[book.id] ?? 0)) / 1000).toFixed(1)}k readers
+                              </span>
                             </p>
 
                             <p className="text-sm text-stone-600 leading-relaxed line-clamp-2">
@@ -781,6 +851,12 @@ export default function App() {
           <ReadingRoomView
             activeBook={readingRoomBook}
             shelfMap={shelfMap}
+            readingHistory={readingHistory}
+            userRating={ratingsMap[readingRoomBook.id] ?? 0}
+            onRateBook={rateBook}
+            themePrefs={themePrefs}
+            onUpdateThemePrefs={updateThemePrefs}
+            onRecordReadingProgress={recordReadingProgress}
             onSelectBook={(book) => setReadingRoomBook(book)}
             onUpsertShelf={(bookId, updates) =>
               upsertShelfEntry(bookId, updates)
@@ -791,10 +867,11 @@ export default function App() {
 
         {activeSection === 'shelf' && (
           <MyShelfView
-            user={user}
+            patron={patron}
             authError={authError}
             shelfMap={shelfMap}
-            onSignIn={handleSignIn}
+            readingHistory={readingHistory}
+            onOpenLogin={() => setIsLoginOpen(true)}
             onSignOut={handleSignOut}
             onInspectBook={(book) => setInspectedBook(book)}
             onOpenReadingRoom={handleOpenReadingRoom}
@@ -853,6 +930,17 @@ export default function App() {
       <BookDetailModal
         book={inspectedBook}
         shelfEntry={inspectedBook ? shelfMap[inspectedBook.id] : undefined}
+        hasRead={
+          inspectedBook
+            ? shelfMap[inspectedBook.id]?.status === 'finished' ||
+              Boolean(readingHistory[inspectedBook.id]?.finished) ||
+              (ratingsMap[inspectedBook.id] ?? 0) > 0
+            : false
+        }
+        userRating={inspectedBook ? ratingsMap[inspectedBook.id] ?? 0 : 0}
+        readerCount={inspectedBook ? bookStats.readerCounts[inspectedBook.id] ?? 0 : 0}
+        avgRating={inspectedBook ? bookStats.avgRatings[inspectedBook.id] : undefined}
+        onRateBook={rateBook}
         onClose={() => setInspectedBook(null)}
         onUpsertShelf={upsertShelfEntry}
         onRemoveShelf={removeShelfEntry}
@@ -879,15 +967,18 @@ export default function App() {
         messages={messages}
         threads={threads}
         activeThreadId={activeThreadId}
-        isSignedIn={Boolean(user)}
+        isSignedIn={Boolean(patron)}
         shelfMap={shelfMap}
+        ratingsMap={ratingsMap}
+        bookStats={bookStats}
+        onRateBook={rateBook}
         pendingPrompt={pendingLibrarianPrompt}
         activeBookId={
           inspectedBook?.id ||
           (activeSection === 'reading-room' ? readingRoomBook.id : null)
         }
         onClearPendingPrompt={() => setPendingLibrarianPrompt(null)}
-        onPersistChatPair={persistChatPair}
+        onPersistChatPair={appendChatPair}
         onNewThread={startNewThread}
         onSelectThread={selectThread}
         onInspectBook={(book) => {
@@ -895,6 +986,16 @@ export default function App() {
           setInspectedBook(book);
         }}
         onUpsertShelf={upsertShelfEntry}
+      />
+
+      {/* Patron Login Modal */}
+      <LoginModal
+        isOpen={isLoginOpen}
+        onClose={() => setIsLoginOpen(false)}
+        authError={authError}
+        onClearError={() => setAuthError(null)}
+        onLogin={handleLogin}
+        onRegister={handleRegister}
       />
     </div>
   );

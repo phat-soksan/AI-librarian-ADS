@@ -1,24 +1,58 @@
 import 'dotenv/config';
+import crypto from 'crypto';
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import {
-  GoogleGenAI,
-  ThinkingLevel,
-  Type,
-  type Content,
-  type FunctionDeclaration,
-} from '@google/genai';
-import {
-  LIBRARY_CATALOG,
-  getBookById,
-  searchCatalogBooks,
-} from './src/data/catalog.ts';
+import { GoogleGenAI, ThinkingLevel, type Content } from '@google/genai';
+import { LIBRARY_CATALOG, getBookById } from './src/data/catalog.ts';
 import { searchExternalBooks } from './src/lib/externalBookSearch.ts';
+import { fetchPublicCommentsForBook } from './src/lib/publicComments.ts';
+import {
+  SESSION_COOKIE,
+  appendToThread,
+  authenticate,
+  getAllEvents,
+  getBookStats,
+  getPatron,
+  getPatronEvents,
+  getThread,
+  listThreads,
+  logEvent,
+  logImpression,
+  parseCookies,
+  publicProfile,
+  rateBook,
+  recordReading,
+  registerPatron,
+  removeShelf,
+  savePrefs,
+  signSession,
+  upsertShelf,
+  verifySession,
+  type PatronRecord,
+  type ShelfStatus,
+} from './src/lib/patronStore.ts';
+import { forYou, initEngine, recommend } from './src/recommender/engine.ts';
+import { maybeRewriteWithRag } from './src/recommender/ragExplain.ts';
+import type { Interaction } from './src/recommender/types.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const FULLTEXT_DIR = path.resolve(__dirname, 'src', 'assets', 'fulltext');
+
+// Fail fast if any catalog book is missing its verified full-text file
+function assertCatalogFullText() {
+  for (const book of LIBRARY_CATALOG) {
+    const filePath = path.join(FULLTEXT_DIR, `${book.id}.txt`);
+    if (!book.hasFullText || !fs.existsSync(filePath) || fs.statSync(filePath).size === 0) {
+      throw new Error(`Catalog integrity error: "${book.id}" is missing full text at ${filePath}`);
+    }
+  }
+}
+
+assertCatalogFullText();
+initEngine();
 
 const app = express();
 app.use(express.json({ limit: '1mb' }));
@@ -28,220 +62,293 @@ const PORT = Number(process.env.PORT) || 3000;
 interface ClientMessage {
   role: 'user' | 'librarian';
   content: string;
+  source?: string;
 }
 
-interface ShelfContextItem {
-  bookId: string;
-  title: string;
-  status: string;
+function getSessionPatron(req: express.Request): PatronRecord | null {
+  const cookies = parseCookies(req.headers.cookie);
+  const patronId = verifySession(cookies[SESSION_COOKIE]);
+  return getPatron(patronId);
 }
 
-const searchLibraryCatalogTool: FunctionDeclaration = {
-  name: 'searchLibraryCatalog',
-  description:
-    'Search the Athenaeum Library catalog by keywords, subject, author, genre/collection, mood, pacing, or availability status.',
-  parameters: {
-    type: Type.OBJECT,
-    properties: {
-      query: {
-        type: Type.STRING,
-        description:
-          'Keywords, topic, author name, similar book, or title fragment to search for.',
-      },
-      collection: {
-        type: Type.STRING,
-        description:
-          'Optional genre/collection filter: Literary & Classic Fiction, Science Fiction & Speculative, Fantasy & Mythology, Mystery, Thriller & Crime, Historical Fiction, Science, Astronomy & Nature, Philosophy, History & Essays, Biography, Memoir & Psychology, Architecture, Design & Art, or Poetry, Drama & Letters.',
-      },
-      mood: {
-        type: Type.STRING,
-        description:
-          'Optional mood/tone filter such as Atmospheric, Suspenseful, Witty, Lyrical, Contemplative, Dark, Warm, Adventurous, Thought-Provoking, or Inspiring.',
-      },
-      pacing: {
-        type: Type.STRING,
-        description:
-          'Optional pacing filter: Fast-paced, Measured, or Contemplative.',
-      },
-      availability: {
-        type: Type.STRING,
-        description:
-          'Optional availability filter: Available, Digital Edition, or Reading Room Only.',
-      },
-    },
-  },
-};
-
-const getBookDossierTool: FunctionDeclaration = {
-  name: 'getBookDossier',
-  description:
-    'Retrieve full bibliographic details, synopsis, curator notes, and reading excerpt for a specific book in the catalog.',
-  parameters: {
-    type: Type.OBJECT,
-    properties: {
-      bookId: {
-        type: Type.STRING,
-        description: 'The exact book ID slug from the catalog.',
-      },
-    },
-    required: ['bookId'],
-  },
-};
-
-const searchExternalBooksTool: FunctionDeclaration = {
-  name: 'searchExternalBooks',
-  description:
-    'Search external library archives (Open Library and Google Books) when no matching book is available in the local Athenaeum catalog.',
-  parameters: {
-    type: Type.OBJECT,
-    properties: {
-      query: {
-        type: Type.STRING,
-        description: 'Book title, author, ISBN, or subject to search externally.',
-      },
-    },
-    required: ['query'],
-  },
-};
-
-const catalogDirectorySummary = LIBRARY_CATALOG.map(
-  (b) =>
-    `- [${b.id}] "${b.title}" by ${b.author} (${b.year}) | Collection: ${b.collection} | Call No: ${b.callNumber} | Status: ${b.availability}`
-).join('\n');
-
-async function executeLibrarianTool(
-  name: string,
-  args: Record<string, unknown>,
-  collectedBookIds: Set<string>
-): Promise<Record<string, unknown>> {
-  if (name === 'searchLibraryCatalog') {
-    const query = typeof args.query === 'string' ? args.query : '';
-    const collection =
-      typeof args.collection === 'string' ? args.collection : undefined;
-    const mood = typeof args.mood === 'string' ? args.mood : undefined;
-    const pacing = typeof args.pacing === 'string' ? args.pacing : undefined;
-    const availability =
-      typeof args.availability === 'string' ? args.availability : undefined;
-    const matches = searchCatalogBooks({
-      query,
-      collection,
-      mood,
-      pacing,
-      availability,
-      limit: 8,
-    });
-    for (const book of matches) {
-      collectedBookIds.add(book.id);
-    }
-    return {
-      count: matches.length,
-      books: matches.map((b) => ({
-        id: b.id,
-        title: b.title,
-        subtitle: b.subtitle,
-        author: b.author,
-        year: b.year,
-        collection: b.collection,
-        callNumber: b.callNumber,
-        availability: b.availability,
-        subjects: b.subjects,
-        moods: b.moods,
-        pacing: b.pacing,
-        synopsis: b.synopsis,
-      })),
-    };
-  }
-
-  if (name === 'getBookDossier') {
-    const bookId = typeof args.bookId === 'string' ? args.bookId : '';
-    const book = getBookById(bookId);
-    if (!book) {
-      return { found: false, message: `No volume found for id "${bookId}".` };
-    }
-    collectedBookIds.add(book.id);
-    return {
-      found: true,
-      book: {
-        id: book.id,
-        title: book.title,
-        subtitle: book.subtitle,
-        author: book.author,
-        authorDates: book.authorDates,
-        year: book.year,
-        collection: book.collection,
-        callNumber: book.callNumber,
-        pages: book.pages,
-        readingMinutes: book.readingMinutes,
-        availability: book.availability,
-        copiesAvailable: book.copiesAvailable,
-        totalCopies: book.totalCopies,
-        subjects: book.subjects,
-        moods: book.moods,
-        pacing: book.pacing,
-        similarTo: book.similarTo,
-        synopsis: book.synopsis,
-        curatorNote: book.curatorNote,
-        excerpt: book.excerpt,
-      },
-    };
-  }
-
-  if (name === 'searchExternalBooks') {
-    const query = typeof args.query === 'string' ? args.query.trim() : '';
-    if (!query) {
-      return { count: 0, books: [], message: 'Empty query.' };
-    }
-    const { books, errors } = await searchExternalBooks(query, 5);
-    return {
-      count: books.length,
-      books: books.map((b) => ({
-        title: b.title,
-        author: b.author,
-        year: b.year,
-        source: b.source,
-        externalUrl: b.externalUrl,
-        publisher: b.publisher,
-        pages: b.pages,
-        subjects: b.subjects,
-        readableOnline: b.readableOnline,
-      })),
-      errors,
-    };
-  }
-
-  return { error: `Unknown tool: ${name}` };
+function setSessionCookie(res: express.Response, patronId: string) {
+  const value = encodeURIComponent(signSession(patronId));
+  res.setHeader(
+    'Set-Cookie',
+    `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}`
+  );
 }
 
-function extractOptionsAndCleanReply(rawText: string): {
-  reply: string;
-  suggestedOptions: string[];
-} {
-  const match = rawText.match(/\[OPTIONS:\s*([^\]]+)\]\s*$/i);
-  if (!match || match.index === undefined) {
-    return {
-      reply: rawText.trim(),
-      suggestedOptions: [
-        'Tell me more',
-        'Try a different genre',
-        'Something shorter',
-        'Surprise me',
-      ],
-    };
+function clearSessionCookie(res: express.Response) {
+  res.setHeader(
+    'Set-Cookie',
+    `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`
+  );
+}
+
+function derivePatronEvents(patron: PatronRecord): Interaction[] {
+  const logged = getPatronEvents(patron.id);
+  const seen = new Set(logged.map((e) => `${e.bookId}:${e.type}`));
+  const derived: Interaction[] = [...logged];
+
+  for (const entry of Object.values(patron.shelf)) {
+    const t = entry.status === 'finished' ? 'finish' : entry.status === 'borrowed' ? 'borrow' : 'save';
+    if (!seen.has(`${entry.bookId}:${t}`)) {
+      derived.push({ patronId: patron.id, bookId: entry.bookId, type: t, ts: entry.updatedAtMs });
+    }
   }
-  const cleanedReply = rawText.slice(0, match.index).trim();
-  const options = match[1]
-    .split('|')
-    .map((item) => item.trim().replace(/^["']|["']$/g, ''))
-    .filter((item) => item.length > 0 && item.length <= 60)
-    .slice(0, 5);
-  return {
-    reply: cleanedReply,
-    suggestedOptions:
-      options.length > 0
-        ? options
-        : ['Tell me more', 'Try a different genre', 'Surprise me'],
+  for (const hist of Object.values(patron.history)) {
+    const t = hist.finished ? 'finish' : 'progress';
+    if (!seen.has(`${hist.bookId}:${t}`)) {
+      derived.push({
+        patronId: patron.id,
+        bookId: hist.bookId,
+        type: t,
+        progress: hist.progressPercent / 100,
+        ts: hist.lastReadAtMs,
+      });
+    }
+  }
+  for (const [bookId, rating] of Object.entries(patron.ratings ?? {})) {
+    if (!seen.has(`${bookId}:rate`)) {
+      derived.push({
+        patronId: patron.id,
+        bookId,
+        type: 'rate',
+        rating,
+        ts: Date.now(),
+      });
+    }
+  }
+  return derived;
+}
+
+// ---------- Auth & Patron Account (Cookie-based) ----------
+
+app.get('/api/auth/me', (req, res) => {
+  const patron = getSessionPatron(req);
+  if (!patron) {
+    res.json({ patron: null });
+    return;
+  }
+  res.json({ patron: publicProfile(patron), threads: listThreads(patron) });
+});
+
+app.post('/api/auth/register', (req, res) => {
+  const { username, password, displayName } = (req.body ?? {}) as {
+    username?: string;
+    password?: string;
+    displayName?: string;
   };
-}
+  if (typeof username !== 'string' || typeof password !== 'string') {
+    res.status(400).json({ error: 'Username and password are required.' });
+    return;
+  }
+  const result = registerPatron(username, password, displayName);
+  if ('error' in result) {
+    res.status(400).json({ error: result.error });
+    return;
+  }
+  setSessionCookie(res, result.id);
+  res.status(201).json({ patron: publicProfile(result), threads: [] });
+});
+
+app.post('/api/auth/login', (req, res) => {
+  const { username, password } = (req.body ?? {}) as {
+    username?: string;
+    password?: string;
+  };
+  if (typeof username !== 'string' || typeof password !== 'string') {
+    res.status(400).json({ error: 'Username and password are required.' });
+    return;
+  }
+  const patron = authenticate(username, password);
+  if (!patron) {
+    res.status(401).json({ error: 'Invalid username or password.' });
+    return;
+  }
+  setSessionCookie(res, patron.id);
+  res.json({ patron: publicProfile(patron), threads: listThreads(patron) });
+});
+
+app.post('/api/auth/logout', (_req, res) => {
+  clearSessionCookie(res);
+  res.json({ ok: true });
+});
+
+// ---------- Patron Shelf, Reading History & Preferences ----------
+
+app.put('/api/user/shelf', (req, res) => {
+  const patron = getSessionPatron(req);
+  if (!patron) {
+    res.status(401).json({ error: 'Sign in required.' });
+    return;
+  }
+  const { bookId, status, note, progressPercent, dueDate } = (req.body ?? {}) as {
+    bookId?: string;
+    status?: ShelfStatus;
+    note?: string;
+    progressPercent?: number;
+    dueDate?: string;
+  };
+  if (!bookId || !getBookById(bookId)) {
+    res.status(400).json({ error: 'Valid bookId is required.' });
+    return;
+  }
+  const entry = upsertShelf(patron, bookId, { status, note, progressPercent, dueDate });
+  if (status) {
+    const eventType = status === 'finished' ? 'finish' : status === 'borrowed' ? 'borrow' : 'save';
+    logEvent({ patronId: patron.id, bookId, type: eventType, ts: Date.now() });
+  }
+  res.json({ entry });
+});
+
+app.delete('/api/user/shelf/:bookId', (req, res) => {
+  const patron = getSessionPatron(req);
+  if (!patron) {
+    res.status(401).json({ error: 'Sign in required.' });
+    return;
+  }
+  removeShelf(patron, req.params.bookId);
+  res.json({ ok: true });
+});
+
+app.post('/api/user/history', (req, res) => {
+  const patron = getSessionPatron(req);
+  if (!patron) {
+    res.status(401).json({ error: 'Sign in required.' });
+    return;
+  }
+  const { bookId, page, totalPages } = (req.body ?? {}) as {
+    bookId?: string;
+    page?: number;
+    totalPages?: number;
+  };
+  if (!bookId || !getBookById(bookId) || typeof page !== 'number' || typeof totalPages !== 'number') {
+    res.status(400).json({ error: 'Valid bookId, page, and totalPages are required.' });
+    return;
+  }
+  const record = recordReading(patron, bookId, page, totalPages);
+  const pct = totalPages > 0 ? page / totalPages : 0;
+  logEvent({
+    patronId: patron.id,
+    bookId,
+    type: record.finished ? 'finish' : 'progress',
+    progress: pct,
+    ts: Date.now(),
+  });
+  res.json({ record });
+});
+
+app.post('/api/user/rating', (req, res) => {
+  const patron = getSessionPatron(req);
+  if (!patron) {
+    res.status(401).json({ error: 'Sign in required.' });
+    return;
+  }
+  const { bookId, rating } = (req.body ?? {}) as { bookId?: string; rating?: number };
+  if (!bookId || !getBookById(bookId) || typeof rating !== 'number' || rating < 1 || rating > 5) {
+    res.status(400).json({ error: 'Valid bookId and rating (1-5) are required.' });
+    return;
+  }
+  const ratings = rateBook(patron, bookId, rating);
+  logEvent({ patronId: patron.id, bookId, type: 'rate', rating: Math.round(rating), ts: Date.now() });
+  res.json({ ratings });
+});
+
+app.get('/api/books/stats', (_req, res) => {
+  res.json(getBookStats());
+});
+
+app.post('/api/books/comments', async (req, res) => {
+  const { bookIds } = (req.body ?? {}) as { bookIds?: string[] };
+  if (!Array.isArray(bookIds) || bookIds.length === 0) {
+    res.status(400).json({ error: 'bookIds array is required.' });
+    return;
+  }
+  const validBooks = bookIds
+    .slice(0, 5)
+    .map((id) => getBookById(id))
+    .filter((b): b is NonNullable<typeof b> => Boolean(b));
+
+  const results = await Promise.all(
+    validBooks.map((b) => fetchPublicCommentsForBook(b.id, b.title, b.author))
+  );
+  const commentsByBook: Record<string, (typeof results)[number]> = {};
+  for (const r of results) commentsByBook[r.bookId] = r;
+  res.json({ commentsByBook });
+});
+
+app.put('/api/user/preferences', (req, res) => {
+  const patron = getSessionPatron(req);
+  if (!patron) {
+    res.status(401).json({ error: 'Sign in required.' });
+    return;
+  }
+  const prefs = savePrefs(patron, req.body ?? {});
+  res.json({ prefs });
+});
+
+app.get('/api/user/threads', (req, res) => {
+  const patron = getSessionPatron(req);
+  if (!patron) {
+    res.status(401).json({ error: 'Sign in required.' });
+    return;
+  }
+  res.json({ threads: listThreads(patron) });
+});
+
+app.get('/api/user/threads/:threadId', (req, res) => {
+  const patron = getSessionPatron(req);
+  if (!patron) {
+    res.status(401).json({ error: 'Sign in required.' });
+    return;
+  }
+  const thread = getThread(patron, req.params.threadId);
+  if (!thread) {
+    res.status(404).json({ error: 'Thread not found.' });
+    return;
+  }
+  res.json({ thread });
+});
+
+// ---------- Spotify-Style "For You" Recommendations ----------
+
+app.get('/api/recommendations/for-you', async (req, res) => {
+  const patron = getSessionPatron(req);
+  let patronEvents: Interaction[] = [];
+
+  if (patron) {
+    patronEvents = derivePatronEvents(patron);
+  } else if (typeof req.query.bookIds === 'string' && req.query.bookIds.trim()) {
+    const ids = req.query.bookIds
+      .split(',')
+      .map((s) => s.trim())
+      .filter((id) => Boolean(getBookById(id)))
+      .slice(0, 12);
+    patronEvents = ids.map((bookId, i) => ({
+      patronId: 'guest',
+      bookId,
+      type: 'save',
+      ts: Date.now() - i * 60_000,
+    }));
+  }
+
+  if (patronEvents.length === 0) {
+    res.json({ shelves: [] });
+    return;
+  }
+
+  try {
+    const shelves = await forYou(patronEvents, getAllEvents(), 4);
+    res.json({ shelves });
+  } catch (err) {
+    console.error('For-You error:', err);
+    res.status(500).json({ error: 'Unable to compute personalized shelves.' });
+  }
+});
+
+// ---------- Catalog & Full-Text Endpoints ----------
 
 app.get('/api/catalog', (_req, res) => {
   res.json({ books: LIBRARY_CATALOG });
@@ -253,7 +360,7 @@ app.get('/api/books/:id/fulltext', (req, res) => {
     res.status(400).json({ error: 'Invalid book ID.' });
     return;
   }
-  const filePath = path.resolve(__dirname, 'src', 'assets', 'fulltext', `${bookId}.txt`);
+  const filePath = path.join(FULLTEXT_DIR, `${bookId}.txt`);
   if (!fs.existsSync(filePath)) {
     res.status(404).json({ error: 'Full text is not available for this volume.' });
     return;
@@ -284,10 +391,8 @@ app.get('/api/external-books', async (req, res) => {
     res.status(400).json({ error: 'Query parameter "q" is required.' });
     return;
   }
-
   const rawLimit = Number(req.query.limit);
-  const limit =
-    Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 12) : 9;
+  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 12) : 9;
 
   try {
     const { books, errors } = await searchExternalBooks(query, limit);
@@ -302,36 +407,51 @@ app.get('/api/external-books', async (req, res) => {
   } catch (err: unknown) {
     console.error('External book search error:', err);
     res.status(500).json({
-      error:
-        err instanceof Error
-          ? err.message
-          : 'Failed to search external book sources.',
+      error: err instanceof Error ? err.message : 'Failed to search external book sources.',
     });
   }
 });
 
-app.post('/api/librarian/chat', async (req, res) => {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    res.status(500).json({
-      error:
-        'GEMINI_API_KEY is not configured. Please add your Gemini API key in Settings > Secrets.',
-    });
-    return;
-  }
+// ---------- Clara Reference Desk: Local Hybrid Recommender + Gemini Fallback ----------
 
-  const body = req.body as {
+function extractOptionsAndCleanReply(rawText: string): {
+  reply: string;
+  suggestedOptions: string[];
+} {
+  const match = rawText.match(/\[OPTIONS:\s*([^\]]+)\]\s*$/i);
+  if (!match || match.index === undefined) {
+    return {
+      reply: rawText.trim(),
+      suggestedOptions: ['Recommend me a book', 'Try a different genre', 'Surprise me'],
+    };
+  }
+  const cleanedReply = rawText.slice(0, match.index).trim();
+  const options = match[1]
+    .split('|')
+    .map((item) => item.trim().replace(/^["']|["']$/g, ''))
+    .filter((item) => item.length > 0 && item.length <= 60)
+    .slice(0, 5);
+  return {
+    reply: cleanedReply,
+    suggestedOptions: options.length > 0 ? options : ['Recommend me a book', 'Surprise me'],
+  };
+}
+
+app.post('/api/librarian/chat', async (req, res) => {
+  const patron = getSessionPatron(req);
+  const body = (req.body ?? {}) as {
     messages?: ClientMessage[];
-    shelfContext?: ShelfContextItem[];
+    lastRecommendedIds?: string[];
+    threadId?: string | null;
     activeBookId?: string;
   };
 
-  if (!Array.isArray(body?.messages) || body.messages.length === 0) {
+  if (!Array.isArray(body.messages) || body.messages.length === 0) {
     res.status(400).json({ error: 'Messages array is required.' });
     return;
   }
 
-  const sanitizedMessages = body.messages
+  const sanitized = body.messages
     .slice(-16)
     .filter(
       (m): m is ClientMessage =>
@@ -341,174 +461,178 @@ app.post('/api/librarian/chat', async (req, res) => {
         m.content.trim().length > 0
     );
 
-  if (sanitizedMessages.length === 0) {
+  if (sanitized.length === 0) {
     res.status(400).json({ error: 'At least one valid message is required.' });
     return;
   }
 
-  const shelfSummary =
-    Array.isArray(body.shelfContext) && body.shelfContext.length > 0
-      ? `Patron's current shelf:\n${body.shelfContext
-          .slice(0, 12)
-          .map((item) => `- "${item.title}" [${item.bookId}] (${item.status})`)
-          .join('\n')}`
-      : 'Patron currently has no books saved on their personal shelf.';
-
-  const activeBookNote =
-    typeof body.activeBookId === 'string' && body.activeBookId.trim()
-      ? `Patron is currently inspecting volume ID: "${body.activeBookId.trim()}".`
-      : '';
-
-  const systemInstruction = [
-    'You are Clara Vance, Head Reference Librarian at the Athenaeum Digital Library.',
-    'Respond with scholarly warmth, curiosity, and conciseness—like a thoughtful reader’s advisory librarian at a quiet reference desk.',
-    '',
-    'GUIDING DISCOVERY WORKFLOW:',
-    '1. If the patron gives a broad or open-ended request (e.g., "Help me find my next book", "I want something good to read", "Suggest a novel"), DO NOT immediately dump a list of books.',
-    '   Instead, warmly welcome them and ask 1–2 focused clarifying questions to narrow down their taste across: (a) Fiction vs. Non-fiction or preferred genres, (b) Mood/atmosphere (e.g., suspenseful, warm, dark, thought-provoking, lyrical), and (c) Pacing (fast-paced page-turner vs. measured/contemplative) or a favorite book/author they enjoyed.',
-    '2. Over 1–3 conversational turns, progressively narrow their preferences. If they have answered one question (e.g., "Fiction"), ask one brief follow-up on mood, setting, or pacing before committing—or float 1 tentative direction while asking a refining question.',
-    '3. Once you have enough signal—or if the patron already gave specific preferences (e.g., "fast-paced sci-fi like The Martian" or "a locked-room mystery")—call searchLibraryCatalog and/or getBookDossier to verify holdings, then present 2–3 tailored recommendations.',
-    '4. For each recommended book, mention its exact title and call number naturally in prose, and explain *why* it fits the patron’s stated mood, pacing, and taste. Close with a gentle invitation to refine further (e.g., asking if they want something lighter, darker, shorter, or in another era).',
-    '5. Only cite titles, call numbers, years, or details that exist in the Athenaeum catalog when referring to local library holdings. Keep responses focused (around 100–220 words).',
-    '6. If searchLibraryCatalog returns no matching books (or the patron asks for a specific title/author not in the Athenaeum catalog), call searchExternalBooks to look up real volumes from Open Library or Google Books. Clearly state that those results are from external archives rather than the Athenaeum local stacks, and include their author, year, and source.',
-    '',
-    'RESPONSE OPTIONS FOR THE PATRON:',
-    'At the very end of every reply, on a new line, include 3 to 5 short, natural quick-reply options that directly answer the question(s) you just asked (or offer logical next steps if you just recommended books).',
-    'Format it EXACTLY as:',
-    '[OPTIONS: "Option 1" | "Option 2" | "Option 3" | "Option 4"]',
-    'Examples:',
-    '- When asking fiction vs. non-fiction & pacing: [OPTIONS: "Fiction, fast-paced" | "Fiction, atmospheric & slow" | "Non-fiction, science or history" | "Surprise me"]',
-    '- When narrowing mystery tastes: [OPTIONS: "Classic whodunit" | "Psychological thriller" | "Dark academia" | "Victorian detective"]',
-    '- After recommending books: [OPTIONS: "Tell me more about the first pick" | "Something lighter" | "Something shorter" | "Try a different genre"]',
-    '',
-    'Athenaeum Catalog Directory:',
-    catalogDirectorySummary,
-    '',
-    shelfSummary,
-    activeBookNote,
-  ]
-    .filter(Boolean)
-    .join('\n');
-
-  const ai = new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
-
-  const contents: Content[] = sanitizedMessages.map((msg) => ({
-    role: msg.role === 'librarian' ? 'model' : 'user',
-    parts: [{ text: msg.content.slice(0, 4000) }],
-  }));
-
-  const collectedBookIds = new Set<string>();
-  const tools = [
-    {
-      functionDeclarations: [
-        searchLibraryCatalogTool,
-        getBookDossierTool,
-        searchExternalBooksTool,
-      ],
-    },
-  ];
+  const latestUserMsg = [...sanitized].reverse().find((m) => m.role === 'user')?.content ?? '';
+  const history = sanitized.slice(0, -1);
+  const patronEvents = patron ? derivePatronEvents(patron) : [];
+  const allEvents = getAllEvents();
 
   try {
-    let response = await ai.models.generateContent({
+    const localResult = await recommend({
+      message: latestUserMsg,
+      history,
+      lastRecommendedIds: Array.isArray(body.lastRecommendedIds) ? body.lastRecommendedIds : [],
+      patronEvents,
+      allEvents,
+      limit: 3,
+    });
+
+    if (localResult.intent === 'recommend') {
+      let liveExternalBooks: Array<{
+        title: string;
+        author: string;
+        year?: number;
+        source: string;
+        externalUrl: string;
+      }> = [];
+
+      if (localResult.needsLiveExternal && localResult.liveExternalQuery) {
+        try {
+          const ext = await searchExternalBooks(localResult.liveExternalQuery, 3);
+          liveExternalBooks = ext.books.map((b) => ({
+            title: b.title,
+            author: b.author,
+            year: b.year,
+            source: b.source,
+            externalUrl: b.externalUrl,
+          }));
+        } catch {
+          // Live external archive is optional
+        }
+      }
+
+      const replyText = await maybeRewriteWithRag(
+        latestUserMsg,
+        localResult.reply,
+        localResult.localPicks,
+        localResult.externalPicks
+      );
+
+      if (localResult.impression?.length) {
+        logImpression({
+          ts: Date.now(),
+          patronId: patron?.id,
+          picks: localResult.impression,
+        });
+      }
+
+      const recommendedBookIds = localResult.localPicks.map((p) => p.id);
+      let nextThreadId = body.threadId ?? null;
+      if (patron) {
+        const saved = appendToThread(patron, nextThreadId, [
+          {
+            id: crypto.randomUUID(),
+            role: 'user',
+            content: latestUserMsg,
+            recommendedBookIds: [],
+            createdAtMs: Date.now(),
+          },
+          {
+            id: crypto.randomUUID(),
+            role: 'librarian',
+            content: replyText,
+            recommendedBookIds,
+            externalPicks: [...localResult.externalPicks, ...liveExternalBooks],
+            source: 'local-hybrid',
+            createdAtMs: Date.now(),
+          },
+        ]);
+        nextThreadId = saved.id;
+      }
+
+      res.json({
+        reply: replyText,
+        recommendedBookIds,
+        externalRecommendations: localResult.externalPicks,
+        liveExternalBooks,
+        suggestedOptions: localResult.suggestedOptions,
+        source: 'local-hybrid',
+        threadId: nextThreadId,
+        ...(process.env.NODE_ENV !== 'production' ? { debug: localResult.debug } : {}),
+      });
+      return;
+    }
+
+    // ---------- General / Non-Recommendation Question -> Gemini API ----------
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      res.status(503).json({
+        error:
+          'General Q&A requires GEMINI_API_KEY (book recommendations run locally without it).',
+      });
+      return;
+    }
+
+    const ai = new GoogleGenAI({ apiKey });
+    const contents: Content[] = sanitized.map((msg) => ({
+      role: msg.role === 'librarian' ? 'model' : 'user',
+      parts: [{ text: msg.content.slice(0, 4000) }],
+    }));
+
+    const activeBook = body.activeBookId ? getBookById(body.activeBookId) : undefined;
+    const systemInstruction = [
+      'You are Clara Vance, Head Reference Librarian at the Athenaeum Digital Library.',
+      'The patron is asking a general knowledge, historical, literary, or non-recommendation question.',
+      'Answer clearly, concisely, and warmly (around 100-220 words).',
+      activeBook
+        ? `Context: the patron is currently viewing "${activeBook.title}" by ${activeBook.author} (${activeBook.year}).`
+        : '',
+      'At the end on a new line, include 3 short follow-up chips as [OPTIONS: "Option 1" | "Option 2" | "Recommend a book for me"].',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const response = await ai.models.generateContent({
       model: 'gemini-4-hydrogen',
       contents,
       config: {
         systemInstruction,
         thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        tools,
       },
     });
 
-    let rounds = 0;
-    while (
-      response.functionCalls &&
-      response.functionCalls.length > 0 &&
-      rounds < 3
-    ) {
-      rounds += 1;
-      const previousContent = response.candidates?.[0]?.content;
-      if (previousContent) {
-        contents.push(previousContent);
-      }
+    const rawText =
+      response.text?.trim() || 'I could not compose a clear answer just now. Please ask again.';
+    const { reply: replyText, suggestedOptions } = extractOptionsAndCleanReply(rawText);
 
-      const functionResponseParts = await Promise.all(
-        response.functionCalls.map(async (call) => {
-          const result = await executeLibrarianTool(
-            call.name ?? '',
-            (call.args as Record<string, unknown>) ?? {},
-            collectedBookIds
-          );
-          return {
-            functionResponse: {
-              id: call.id,
-              name: call.name ?? '',
-              response: result,
-            },
-          };
-        })
-      );
-
-      contents.push({
-        role: 'user',
-        parts: functionResponseParts,
-      });
-
-      response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents,
-        config: {
-          systemInstruction,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          tools,
+    let nextThreadId = body.threadId ?? null;
+    if (patron) {
+      const saved = appendToThread(patron, nextThreadId, [
+        {
+          id: crypto.randomUUID(),
+          role: 'user',
+          content: latestUserMsg,
+          recommendedBookIds: [],
+          createdAtMs: Date.now(),
         },
-      });
+        {
+          id: crypto.randomUUID(),
+          role: 'librarian',
+          content: replyText,
+          recommendedBookIds: [],
+          source: 'gemini-api',
+          createdAtMs: Date.now(),
+        },
+      ]);
+      nextThreadId = saved.id;
     }
-
-    const rawReplyText =
-      response.text?.trim() ||
-      'I searched the catalog, though I could not compose a clear note just now. Please ask again.';
-    const { reply: replyText, suggestedOptions } =
-      extractOptionsAndCleanReply(rawReplyText);
-
-    // Also match any catalog titles or call numbers explicitly referenced in the final reply
-    const lowerReply = replyText.toLowerCase();
-    for (const book of LIBRARY_CATALOG) {
-      const shortTitle = book.title.split(':')[0].trim().toLowerCase();
-      if (
-        lowerReply.includes(book.title.toLowerCase()) ||
-        (shortTitle.length > 8 && lowerReply.includes(shortTitle)) ||
-        lowerReply.includes(book.callNumber.toLowerCase())
-      ) {
-        collectedBookIds.add(book.id);
-      }
-    }
-
-    const recommendedBookIds = Array.from(collectedBookIds).slice(0, 4);
 
     res.json({
       reply: replyText,
-      recommendedBookIds,
+      recommendedBookIds: [],
+      externalRecommendations: [],
       suggestedOptions,
+      source: 'gemini-api',
+      threadId: nextThreadId,
     });
   } catch (err: unknown) {
     console.error('Librarian API error:', err);
-    const message =
-      err instanceof Error ? err.message : 'Unable to reach the AI librarian.';
-    const status = message.includes('429')
-      ? 429
-      : message.includes('403') || message.includes('PERMISSION_DENIED')
-        ? 403
-        : message.includes('400') || message.includes('API_KEY_INVALID')
-          ? 400
-          : 500;
-    res.status(status).json({ error: message });
+    const message = err instanceof Error ? err.message : 'Unable to reach the librarian.';
+    res.status(500).json({ error: message });
   }
 });
 

@@ -1,15 +1,20 @@
 import { useState } from 'react';
-import { type User } from 'firebase/auth';
-import { BookOpen, Check, LogIn, LogOut, Trash2 } from 'lucide-react';
+import { BookOpen, Check, Clock, LogIn, LogOut, Trash2 } from 'lucide-react';
 import { getBookById, type LibraryBook } from '../data/catalog';
-import type { ShelfEntry, ShelfStatus } from '../hooks/useLibraryPersistence';
+import type {
+  PatronProfile,
+  ReadingHistoryEntry,
+  ShelfEntry,
+  ShelfStatus,
+} from '../hooks/useLibraryPersistence';
 import { BookCover } from './BookCover';
 
 interface MyShelfViewProps {
-  user: User | null;
+  patron: PatronProfile | null;
   authError: string | null;
   shelfMap: Record<string, ShelfEntry>;
-  onSignIn: () => Promise<void>;
+  readingHistory: Record<string, ReadingHistoryEntry>;
+  onOpenLogin: () => void;
   onSignOut: () => Promise<void>;
   onInspectBook: (book: LibraryBook) => void;
   onOpenReadingRoom: (book: LibraryBook) => void;
@@ -27,10 +32,11 @@ interface MyShelfViewProps {
 }
 
 export function MyShelfView({
-  user,
+  patron,
   authError,
   shelfMap,
-  onSignIn,
+  readingHistory,
+  onOpenLogin,
   onSignOut,
   onInspectBook,
   onOpenReadingRoom,
@@ -68,48 +74,94 @@ export function MyShelfView({
   return (
     <section className="max-w-7xl mx-auto px-6 sm:px-10 py-12 space-y-10">
       {/* Patron Account Banner */}
-      <div className="bg-white border border-stone-200 p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
+      <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="space-y-1.5">
-          <p className="text-xs uppercase tracking-widest text-stone-500">
+          <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400">
             Patron Circulation Card
           </p>
-          <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-stone-900">
-            {user
-              ? `${user.displayName || 'Patron'}’s Reading Shelf`
+          <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-stone-900 dark:text-stone-100">
+            {patron
+              ? `${patron.displayName}’s Reading Shelf`
               : 'Personal Reading Shelf'}
           </h1>
-          <p className="text-sm text-stone-600 max-w-2xl leading-relaxed">
-            {user
-              ? 'Your borrowed volumes, reading progress, margin notes, and reference consultations are synced to your patron account.'
-              : 'Your shelf is saved on this device. Sign in with Google to sync your borrowed volumes, margin notes, and librarian conversations across devices.'}
+          <p className="text-sm text-stone-600 dark:text-stone-400 max-w-2xl leading-relaxed">
+            {patron
+              ? 'Your reading history, borrowed volumes, margin notes, and taste profile are saved to your patron cookie session.'
+              : 'Your shelf is saved on this device. Sign in with a Patron Card to track your reading history in cookies and get personalized recommendations.'}
           </p>
           {authError && (
-            <p className="text-xs text-red-700 mt-1">{authError}</p>
+            <p className="text-xs text-red-700 dark:text-red-400 mt-1">{authError}</p>
           )}
         </div>
 
         <div className="shrink-0">
-          {user ? (
+          {patron ? (
             <button
               type="button"
               onClick={() => void onSignOut()}
-              className="px-4 py-2.5 text-sm font-medium border border-stone-300 text-stone-800 hover:bg-stone-100 transition-colors flex items-center gap-2 whitespace-nowrap"
+              className="px-4 py-2.5 text-sm font-medium border border-stone-300 dark:border-stone-700 text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors flex items-center gap-2 whitespace-nowrap"
             >
               <LogOut className="w-4 h-4" />
-              <span>Sign Out</span>
+              <span>Sign Out (@{patron.username})</span>
             </button>
           ) : (
             <button
               type="button"
-              onClick={() => void onSignIn()}
+              onClick={onOpenLogin}
               className="px-5 py-2.5 text-sm font-medium bg-[#1B3B6F] text-white hover:bg-[#152E58] transition-colors flex items-center gap-2 whitespace-nowrap"
             >
               <LogIn className="w-4 h-4" />
-              <span>Sign In with Google</span>
+              <span>Patron Sign In</span>
             </button>
           )}
         </div>
       </div>
+
+      {/* Recent Reading History */}
+      {Object.keys(readingHistory).length > 0 && (
+        <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-serif text-xl font-semibold text-stone-900 dark:text-stone-100 flex items-center gap-2">
+              <Clock className="w-4 h-4 text-[#8A5A2B]" />
+              <span>Recently Read</span>
+            </h2>
+            <span className="text-xs text-stone-500 dark:text-stone-400">
+              {Object.keys(readingHistory).length} volumes tracked
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {Object.values(readingHistory)
+              .sort((a, b) => b.lastReadAtMs - a.lastReadAtMs)
+              .slice(0, 6)
+              .map((hist) => {
+                const b = getBookById(hist.bookId);
+                if (!b) return null;
+                return (
+                  <button
+                    key={hist.bookId}
+                    type="button"
+                    onClick={() => onOpenReadingRoom(b)}
+                    className="text-left p-3.5 border border-stone-200 dark:border-stone-800 hover:border-stone-400 dark:hover:border-stone-600 transition-colors space-y-2"
+                  >
+                    <p className="font-serif text-base font-semibold text-stone-900 dark:text-stone-100 truncate">
+                      {b.title}
+                    </p>
+                    <p className="text-xs text-stone-500 dark:text-stone-400">
+                      Page {hist.page} of {hist.totalPages} · {hist.progressPercent}%
+                      {hist.finished ? ' · Completed' : ''}
+                    </p>
+                    <div className="h-1 bg-stone-200 dark:bg-stone-800 overflow-hidden">
+                      <div
+                        className="h-full bg-[#8A5A2B]"
+                        style={{ width: `${hist.progressPercent}%` }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+          </div>
+        </div>
+      )}
 
       {/* Metrics Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 border-y border-stone-200 py-5 gap-6">

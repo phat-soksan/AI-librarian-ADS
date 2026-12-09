@@ -5,6 +5,8 @@ import {
   Check,
   MessageSquare,
   RotateCcw,
+  Star,
+  Users,
   X,
 } from 'lucide-react';
 import type { LibraryBook } from '../data/catalog';
@@ -14,6 +16,11 @@ import { BookCover } from './BookCover';
 interface BookDetailModalProps {
   book: LibraryBook | null;
   shelfEntry?: ShelfEntry;
+  hasRead?: boolean;
+  userRating?: number;
+  readerCount?: number;
+  avgRating?: { avg: number; count: number };
+  onRateBook?: (bookId: string, rating: number) => Promise<void>;
   onClose: () => void;
   onUpsertShelf: (
     bookId: string,
@@ -32,6 +39,11 @@ interface BookDetailModalProps {
 export function BookDetailModal({
   book,
   shelfEntry,
+  hasRead = false,
+  userRating = 0,
+  readerCount = 0,
+  avgRating,
+  onRateBook,
   onClose,
   onUpsertShelf,
   onRemoveShelf,
@@ -226,6 +238,54 @@ export function BookDetailModal({
                   ({book.authorDates})
                 </span>
               </p>
+
+              {/* Reader / Download Count & Online / Post-Read Rating */}
+              <div className="mt-4 pt-3 border-t border-stone-200 flex flex-wrap items-center justify-between gap-3 text-xs text-stone-600">
+                <span className="flex items-center gap-2 flex-wrap">
+                  <span className="flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5 text-stone-500" />
+                    <span className="tabular-nums">
+                      {(book.downloadCount + book.onlineReaderCount + readerCount).toLocaleString()} readers
+                    </span>
+                  </span>
+                  <span className="text-amber-700 font-medium flex items-center gap-1">
+                    <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
+                    <span>
+                      {book.onlineRating.toFixed(1)} ({book.onlineRatingCount.toLocaleString()} online)
+                    </span>
+                  </span>
+                  {avgRating && (
+                    <span className="text-stone-500">
+                      · Local ★ {avgRating.avg} ({avgRating.count})
+                    </span>
+                  )}
+                </span>
+
+                {onRateBook && hasRead && (
+                  <div className="flex items-center gap-1">
+                    <span className="text-[11px] uppercase tracking-wider text-stone-500 mr-1">
+                      Your Post-Read Rating:
+                    </span>
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => void onRateBook(book.id, star)}
+                        aria-label={`Rate ${book.title} ${star} stars`}
+                        className="p-0.5 hover:scale-110 transition-transform"
+                      >
+                        <Star
+                          className={`w-4 h-4 ${
+                            star <= userRating
+                              ? 'fill-amber-500 text-amber-500'
+                              : 'text-stone-300 hover:text-amber-500'
+                          }`}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Accession Metadata Definition List */}

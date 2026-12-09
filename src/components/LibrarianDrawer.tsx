@@ -6,6 +6,8 @@ import {
   History,
   Plus,
   Send,
+  Star,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -15,7 +17,9 @@ import {
   type LibraryBook,
 } from '../data/catalog';
 import type {
+  BookStatsPayload,
   ChatTurn,
+  ExternalPickCard,
   LibrarianThreadSummary,
   ShelfEntry,
   ShelfStatus,
@@ -29,14 +33,20 @@ interface LibrarianDrawerProps {
   activeThreadId: string | null;
   isSignedIn: boolean;
   shelfMap: Record<string, ShelfEntry>;
+  ratingsMap: Record<string, number>;
+  bookStats: BookStatsPayload;
+  onRateBook: (bookId: string, rating: number) => Promise<void>;
   pendingPrompt: string | null;
   activeBookId: string | null;
   onClearPendingPrompt: () => void;
   onPersistChatPair: (
     userText: string,
     librarianText: string,
-    recommendedBookIds: string[]
-  ) => Promise<void>;
+    recommendedBookIds: string[],
+    externalPicks?: ExternalPickCard[],
+    source?: string,
+    serverThreadId?: string | null
+  ) => void | Promise<void>;
   onNewThread: () => void;
   onSelectThread: (threadId: string) => void;
   onInspectBook: (book: LibraryBook) => void;
@@ -134,6 +144,9 @@ export function LibrarianDrawer({
   activeThreadId,
   isSignedIn,
   shelfMap,
+  ratingsMap,
+  bookStats,
+  onRateBook,
   pendingPrompt,
   activeBookId,
   onClearPendingPrompt,
@@ -152,7 +165,40 @@ export function LibrarianDrawer({
     null
   );
   const [dynamicOptions, setDynamicOptions] = useState<string[]>([]);
+  const [commentsByBook, setCommentsByBook] = useState<
+    Record<
+      string,
+      {
+        positive: Array<{ text: string; author: string }>;
+        negative: Array<{ text: string; author: string }>;
+        source: string;
+      }
+    >
+  >({});
+  const fetchedCommentsRef = useRef<Set<string>>(new Set());
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const allRecIds = Array.from(
+      new Set(messages.flatMap((m) => m.recommendedBookIds || []))
+    ).filter((id) => !fetchedCommentsRef.current.has(id));
+
+    if (allRecIds.length === 0) return;
+    allRecIds.forEach((id) => fetchedCommentsRef.current.add(id));
+
+    fetch('/api/books/comments', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bookIds: allRecIds.slice(0, 5) }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { commentsByBook?: typeof commentsByBook } | null) => {
+        if (data?.commentsByBook) {
+          setCommentsByBook((prev) => ({ ...prev, ...data.commentsByBook }));
+        }
+      })
+      .catch(() => {});
+  }, [messages]);
 
   useEffect(() => {
     if (isOpen && scrollEndRef.current) {
@@ -179,18 +225,18 @@ export function LibrarianDrawer({
     setIsSending(true);
 
     const historyPayload = [
-      ...messages.map((m) => ({ role: m.role, content: m.content })),
+      ...messages.map((m) => ({
+        role: m.role,
+        content: m.content,
+        source: m.source,
+      })),
       { role: 'user' as const, content: trimmed },
     ];
 
-    const shelfContext = Object.values(shelfMap).map((entry) => {
-      const book = getBookById(entry.bookId);
-      return {
-        bookId: entry.bookId,
-        title: book?.title ?? entry.bookId,
-        status: entry.status,
-      };
-    });
+    const lastBotTurn = [...messages]
+      .reverse()
+      .find((m) => m.role === 'librarian' && m.recommendedBookIds.length > 0);
+    const lastRecommendedIds = lastBotTurn?.recommendedBookIds ?? [];
 
     try {
       const res = await fetch('/api/librarian/chat', {
@@ -198,7 +244,8 @@ export function LibrarianDrawer({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           messages: historyPayload,
-          shelfContext,
+          lastRecommendedIds,
+          threadId: activeThreadId,
           activeBookId,
         }),
       });
@@ -206,7 +253,10 @@ export function LibrarianDrawer({
       const data = (await res.json()) as {
         reply?: string;
         recommendedBookIds?: string[];
+        externalRecommendations?: ExternalPickCard[];
         suggestedOptions?: string[];
+        source?: string;
+        threadId?: string | null;
         error?: string;
       };
 
@@ -220,12 +270,22 @@ export function LibrarianDrawer({
       const recIds = Array.isArray(data.recommendedBookIds)
         ? data.recommendedBookIds
         : [];
+      const extPicks = Array.isArray(data.externalRecommendations)
+        ? data.externalRecommendations
+        : [];
       const nextOptions = Array.isArray(data.suggestedOptions)
         ? data.suggestedOptions
         : [];
 
       setDynamicOptions(nextOptions);
-      await onPersistChatPair(trimmed, replyText, recIds);
+      await onPersistChatPair(
+        trimmed,
+        replyText,
+        recIds,
+        extPicks,
+        data.source,
+        data.threadId
+      );
     } catch (err) {
       const msg =
         err instanceof Error
@@ -423,11 +483,46 @@ export function LibrarianDrawer({
             return (
               <div key={turn.id} className="space-y-3">
                 <div className="bg-white border border-stone-200 p-4 sm:p-5">
-                  <p className="text-[11px] uppercase tracking-widest text-stone-400 mb-2">
-                    Clara Vance · Reference Note
-                  </p>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <p className="text-[11px] uppercase tracking-widest text-stone-400">
+                      Clara Vance · Reference Note
+                    </p>
+                    {turn.source && (
+                      <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 bg-stone-100 text-stone-500 border border-stone-200">
+                        {turn.source === 'gemini-api' ? 'Gemini · General Q&A' : 'Local Hybrid Model'}
+                      </span>
+                    )}
+                  </div>
                   <FormattedProse text={turn.content} />
                 </div>
+
+                {turn.externalPicks && turn.externalPicks.length > 0 && (
+                  <div className="space-y-2 pl-2">
+                    <p className="text-[11px] uppercase tracking-widest text-stone-500">
+                      External Recommendations (Not in Library)
+                    </p>
+                    <div className="grid grid-cols-1 gap-2">
+                      {turn.externalPicks.map((ext) => (
+                        <div
+                          key={ext.id}
+                          className="bg-stone-50 border border-stone-200 p-3 space-y-1.5"
+                        >
+                          <p className="font-serif text-base font-semibold text-stone-900">
+                            {ext.title}
+                          </p>
+                          <p className="text-xs text-stone-600">
+                            {ext.author} · {ext.year} · {ext.collection}
+                          </p>
+                          {ext.contentPreview && (
+                            <p className="text-xs text-stone-600 italic leading-relaxed line-clamp-2">
+                              “{ext.contentPreview}”
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {citedBooks.length > 0 && (
                   <div className="space-y-2 pl-2">
@@ -437,56 +532,102 @@ export function LibrarianDrawer({
                     <div className="grid grid-cols-1 gap-2">
                       {citedBooks.map((book) => {
                         const saved = Boolean(shelfMap[book.id]);
+                        const localReaders = bookStats.readerCounts[book.id] ?? 0;
+                        const totalReaders = book.downloadCount + book.onlineReaderCount + localReaders;
+                        const readersLabel =
+                          totalReaders >= 1000
+                            ? `${(totalReaders / 1000).toFixed(1)}k readers`
+                            : `${totalReaders} readers`;
+                        const comments = commentsByBook[book.id];
                         return (
                           <div
                             key={book.id}
-                            className="bg-[#F4F1EA] border border-stone-200 p-3 flex items-center justify-between gap-3"
+                            className="bg-[#F4F1EA] border border-stone-200 p-3 space-y-2.5"
                           >
-                            <button
-                              type="button"
-                              onClick={() => onInspectBook(book)}
-                              className="text-left min-w-0 flex-1 group"
-                            >
-                              <p className="font-serif text-base font-semibold text-stone-900 group-hover:text-[#1B3B6F] transition-colors truncate">
-                                {book.title}
-                              </p>
-                              <p className="text-xs text-stone-600 truncate">
-                                {book.author} ·{' '}
-                                <span className="font-mono">
-                                  {book.callNumber}
-                                </span>{' '}
-                                · {book.availability}
-                              </p>
-                            </button>
+                            <div className="flex items-start justify-between gap-3">
+                              <button
+                                type="button"
+                                onClick={() => onInspectBook(book)}
+                                className="text-left min-w-0 flex-1 group"
+                              >
+                                <p className="font-serif text-base font-semibold text-stone-900 group-hover:text-[#1B3B6F] transition-colors truncate">
+                                  {book.title}
+                                </p>
+                                <p className="text-xs text-stone-600 truncate">
+                                  {book.author} ·{' '}
+                                  <span className="font-mono">
+                                    {book.callNumber}
+                                  </span>{' '}
+                                  · {book.readingMinutes}m read
+                                </p>
+                              </button>
 
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void onUpsertShelf(book.id, { status: 'saved' })
-                              }
-                              aria-label={
-                                saved
-                                  ? `${book.title} is on your shelf`
-                                  : `Save ${book.title} to shelf`
-                              }
-                              className={`px-2.5 py-1.5 text-xs font-medium border transition-colors flex items-center gap-1 shrink-0 whitespace-nowrap ${
-                                saved
-                                  ? 'bg-[#1C4532] text-white border-[#1C4532]'
-                                  : 'bg-white border-stone-300 text-stone-800 hover:bg-stone-100'
-                              }`}
-                            >
-                              {saved ? (
-                                <>
-                                  <Check className="w-3 h-3" />
-                                  <span>On Shelf</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Bookmark className="w-3 h-3" />
-                                  <span>Save</span>
-                                </>
-                              )}
-                            </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void onUpsertShelf(book.id, { status: 'saved' })
+                                }
+                                aria-label={
+                                  saved
+                                    ? `${book.title} is on your shelf`
+                                    : `Save ${book.title} to shelf`
+                                }
+                                className={`px-2.5 py-1.5 text-xs font-medium border transition-colors flex items-center gap-1 shrink-0 whitespace-nowrap ${
+                                  saved
+                                    ? 'bg-[#1C4532] text-white border-[#1C4532]'
+                                    : 'bg-white border-stone-300 text-stone-800 hover:bg-stone-100'
+                                }`}
+                              >
+                                {saved ? (
+                                  <>
+                                    <Check className="w-3 h-3" />
+                                    <span>On Shelf</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Bookmark className="w-3 h-3" />
+                                    <span>Save</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+
+                            <p className="text-xs text-stone-700 italic leading-relaxed line-clamp-2 border-l-2 border-stone-300 pl-2.5">
+                              “{book.contentPreview}”
+                            </p>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-stone-200/80 text-[11px] text-stone-600">
+                              <span className="flex items-center gap-1">
+                                <Users className="w-3 h-3" />
+                                <span>{readersLabel}</span>
+                              </span>
+                              <span className="flex items-center gap-1 text-amber-700 font-medium">
+                                <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+                                <span>
+                                  {book.onlineRating.toFixed(1)} ({book.onlineRatingCount.toLocaleString()} online)
+                                </span>
+                              </span>
+                            </div>
+
+                            {comments && (comments.positive.length > 0 || comments.negative.length > 0) && (
+                              <div className="pt-2 border-t border-stone-200/80 space-y-1.5 text-[11px]">
+                                <p className="uppercase tracking-wider text-[10px] text-stone-500 font-medium">
+                                  Public Reader Comments ({comments.source})
+                                </p>
+                                {comments.positive.slice(0, 1).map((c, idx) => (
+                                  <div key={`pos-${idx}`} className="bg-emerald-50/80 border border-emerald-200/80 px-2.5 py-1.5 text-stone-700">
+                                    <span className="font-semibold text-emerald-800">+ Praise: </span>
+                                    “{c.text}” <span className="text-stone-400">— {c.author}</span>
+                                  </div>
+                                ))}
+                                {comments.negative.slice(0, 1).map((c, idx) => (
+                                  <div key={`neg-${idx}`} className="bg-rose-50/80 border border-rose-200/80 px-2.5 py-1.5 text-stone-700">
+                                    <span className="font-semibold text-rose-800">- Critique: </span>
+                                    “{c.text}” <span className="text-stone-400">— {c.author}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         );
                       })}

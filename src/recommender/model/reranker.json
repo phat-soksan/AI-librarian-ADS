@@ -1,0 +1,56 @@
+{
+  "featureNames": [
+    "rrf",
+    "bm25",
+    "dense",
+    "denseVibe",
+    "tasteDense",
+    "tasteTags",
+    "cf",
+    "genreAffinity",
+    "moodMatch",
+    "pacingMatch",
+    "shortness",
+    "popularity",
+    "alreadyEngaged",
+    "seedSimilarity",
+    "authorMatch",
+    "titleMatch",
+    "novelty",
+    "negativePenalty",
+    "commitmentFit",
+    "ratingPrior"
+  ],
+  "weights": [
+    0.137,
+    0.529,
+    -0.596,
+    2.027,
+    0.162,
+    0,
+    0.162,
+    0,
+    -0.135,
+    0.35,
+    0,
+    -0.34,
+    0,
+    6.509,
+    2.059,
+    2.118,
+    0,
+    -3,
+    0.458,
+    0.8
+  ],
+  "bias": -4.329,
+  "trainedAt": "2026-12-09T12:02:22.733Z",
+  "trainingSamples": {
+    "synthetic": 87642,
+    "online": 0
+  },
+  "metrics": {
+    "ndcg5": 0.7,
+    "hitRate5": 0.608
+  }
+}

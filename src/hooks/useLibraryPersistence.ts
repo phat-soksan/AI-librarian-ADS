@@ -1,29 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDoc,
-  getDocs,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-  type Timestamp,
-} from 'firebase/firestore';
-import {
-  OperationType,
-  auth,
-  db,
-  handleFirestoreError,
-  signInWithGoogle,
-  signOutPatron,
-} from '../lib/firebase';
 
 export type ShelfStatus = 'saved' | 'borrowed' | 'finished';
 
@@ -36,11 +11,53 @@ export interface ShelfEntry {
   updatedAtMs: number;
 }
 
+export interface ReadingHistoryEntry {
+  bookId: string;
+  page: number;
+  totalPages: number;
+  progressPercent: number;
+  finished: boolean;
+  firstReadAtMs: number;
+  lastReadAtMs: number;
+}
+
+export interface ThemePrefs {
+  siteTheme: 'light' | 'dark';
+  readerTheme: 'light' | 'sepia' | 'dark';
+  fontSize: number;
+  fontFamily: 'serif' | 'sans';
+  lineHeight: 'compact' | 'comfortable' | 'relaxed';
+  width: 'narrow' | 'standard' | 'wide';
+}
+
+export const DEFAULT_THEME_PREFS: ThemePrefs = {
+  siteTheme: 'light',
+  readerTheme: 'light',
+  fontSize: 19,
+  fontFamily: 'serif',
+  lineHeight: 'comfortable',
+  width: 'standard',
+};
+
+export interface ExternalPickCard {
+  id: string;
+  title: string;
+  author: string;
+  year: number;
+  collection: string;
+  external: boolean;
+  reason: string;
+  contentPreview?: string;
+  prob: number;
+}
+
 export interface ChatTurn {
   id: string;
   role: 'user' | 'librarian';
   content: string;
   recommendedBookIds: string[];
+  externalPicks?: ExternalPickCard[];
+  source?: string;
   createdAtMs: number;
 }
 
@@ -52,18 +69,58 @@ export interface LibrarianThreadSummary {
   updatedAtMs: number;
 }
 
-const LOCAL_SHELF_KEY = 'athenaeum_guest_shelf_v1';
-const LOCAL_CHAT_KEY = 'athenaeum_guest_chat_v1';
-
-function isValidFirestoreId(id: string): boolean {
-  return /^[a-zA-Z0-9_-]{1,128}$/.test(id);
+export interface PatronProfile {
+  id: string;
+  username: string;
+  displayName: string;
 }
 
-function timestampToMs(ts: unknown): number {
-  if (ts && typeof ts === 'object' && 'toMillis' in ts) {
-    return (ts as Timestamp).toMillis();
+export interface ForYouPick {
+  id: string;
+  title: string;
+  author: string;
+  year: number;
+  collection: string;
+  external: boolean;
+  reason: string;
+  prob: number;
+  minutes?: number;
+  callNumber?: string;
+}
+
+export interface ForYouShelf {
+  id: string;
+  title: string;
+  subtitle: string;
+  picks: ForYouPick[];
+}
+
+export interface BookStatsPayload {
+  readerCounts: Record<string, number>;
+  avgRatings: Record<string, { avg: number; count: number }>;
+}
+
+const LOCAL_SHELF_KEY = 'athenaeum_guest_shelf_v2';
+const LOCAL_HISTORY_KEY = 'athenaeum_guest_history_v2';
+const LOCAL_RATINGS_KEY = 'athenaeum_guest_ratings_v2';
+const LOCAL_PREFS_KEY = 'athenaeum_prefs_v2';
+const LOCAL_CHAT_KEY = 'athenaeum_guest_chat_v2';
+
+function loadJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
   }
-  return Date.now();
+}
+
+function saveJson(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 function computeDueDateString(): string {
@@ -72,231 +129,238 @@ function computeDueDateString(): string {
   return due.toISOString().slice(0, 10);
 }
 
-function loadLocalShelf(): Record<string, ShelfEntry> {
-  try {
-    const raw = localStorage.getItem(LOCAL_SHELF_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, ShelfEntry>;
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveLocalShelf(shelf: Record<string, ShelfEntry>) {
-  try {
-    localStorage.setItem(LOCAL_SHELF_KEY, JSON.stringify(shelf));
-  } catch {
-    // Ignore storage quota issues
-  }
-}
-
-function loadLocalChat(): ChatTurn[] {
-  try {
-    const raw = localStorage.getItem(LOCAL_CHAT_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as ChatTurn[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveLocalChat(turns: ChatTurn[]) {
-  try {
-    localStorage.setItem(LOCAL_CHAT_KEY, JSON.stringify(turns.slice(-30)));
-  } catch {
-    // Ignore storage quota issues
-  }
-}
-
 export function useLibraryPersistence() {
   const [authReady, setAuthReady] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
+  const [patron, setPatron] = useState<PatronProfile | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [shelfMap, setShelfMap] = useState<Record<string, ShelfEntry>>(() =>
-    loadLocalShelf()
+    loadJson(LOCAL_SHELF_KEY, {})
+  );
+  const [readingHistory, setReadingHistory] = useState<Record<string, ReadingHistoryEntry>>(() =>
+    loadJson(LOCAL_HISTORY_KEY, {})
+  );
+  const [ratingsMap, setRatingsMap] = useState<Record<string, number>>(() =>
+    loadJson(LOCAL_RATINGS_KEY, {})
+  );
+  const [bookStats, setBookStats] = useState<BookStatsPayload>({
+    readerCounts: {},
+    avgRatings: {},
+  });
+  const [themePrefs, setThemePrefs] = useState<ThemePrefs>(() =>
+    loadJson(LOCAL_PREFS_KEY, DEFAULT_THEME_PREFS)
   );
   const [threads, setThreads] = useState<LibrarianThreadSummary[]>([]);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<ChatTurn[]>(() => loadLocalChat());
+  const [messages, setMessages] = useState<ChatTurn[]>(() => loadJson(LOCAL_CHAT_KEY, []));
+  const [forYouShelves, setForYouShelves] = useState<ForYouShelf[]>([]);
 
-  // Subscribe to Firebase Auth state
+  // Apply site-wide Light/Dark class to <html>
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (nextUser) => {
-      setUser(nextUser);
-      setAuthReady(true);
+    const root = document.documentElement;
+    if (themePrefs.siteTheme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    saveJson(LOCAL_PREFS_KEY, themePrefs);
+  }, [themePrefs]);
 
-      if (nextUser) {
-        try {
-          const userRef = doc(db, 'users', nextUser.uid);
-          const snap = await getDoc(userRef);
-          const displayName = (
-            nextUser.displayName ||
-            nextUser.email?.split('@')[0] ||
-            'Athenaeum Patron'
-          ).slice(0, 120);
-          const photoURL = (nextUser.photoURL || '').slice(0, 500);
-
-          if (!snap.exists()) {
-            await setDoc(userRef, {
-              uid: nextUser.uid,
-              displayName,
-              photoURL,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-          } else {
-            await updateDoc(userRef, {
-              displayName,
-              photoURL,
-              updatedAt: serverTimestamp(),
-            });
+  const refreshForYou = useCallback(
+    async (
+      currentPatron: PatronProfile | null = patron,
+      currentShelf: Record<string, ShelfEntry> = shelfMap,
+      currentHistory: Record<string, ReadingHistoryEntry> = readingHistory
+    ) => {
+      try {
+        let url = '/api/recommendations/for-you';
+          if (!currentPatron) {
+          const likedRated = Object.entries(ratingsMap)
+            .filter(([, r]) => r >= 4)
+            .map(([id]) => id);
+          const ids = [
+            ...likedRated,
+            ...Object.keys(currentHistory),
+            ...Object.keys(currentShelf),
+          ];
+          const unique = [...new Set(ids)];
+          if (unique.length === 0) {
+            setForYouShelves([]);
+            return;
           }
-        } catch (err) {
-          handleFirestoreError(err, OperationType.WRITE, `users/${nextUser.uid}`);
+          url += `?bookIds=${encodeURIComponent(unique.slice(0, 12).join(','))}`;
         }
-      } else {
-        setShelfMap(loadLocalShelf());
-        setThreads([]);
-        setActiveThreadId(null);
-        setMessages(loadLocalChat());
+        const res = await fetch(url);
+        if (!res.ok) return;
+        const data = (await res.json()) as { shelves?: ForYouShelf[] };
+        setForYouShelves(Array.isArray(data.shelves) ? data.shelves : []);
+      } catch {
+        // Ignore network errors
       }
-    });
-    return unsub;
+    },
+    [patron, shelfMap, readingHistory]
+  );
+
+  // Hydrate session from HTTP cookie on mount
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/auth/me')
+      .then((res) => (res.ok ? res.json() : { patron: null }))
+      .then(
+        (data: {
+          patron: (PatronProfile & {
+            shelf: Record<string, ShelfEntry>;
+            history: Record<string, ReadingHistoryEntry>;
+            ratings?: Record<string, number>;
+            prefs: ThemePrefs;
+          }) | null;
+          threads?: LibrarianThreadSummary[];
+        }) => {
+          if (cancelled) return;
+          if (data.patron) {
+            setPatron({
+              id: data.patron.id,
+              username: data.patron.username,
+              displayName: data.patron.displayName,
+            });
+            setShelfMap(data.patron.shelf ?? {});
+            setReadingHistory(data.patron.history ?? {});
+            setRatingsMap(data.patron.ratings ?? {});
+            if (data.patron.prefs) setThemePrefs(data.patron.prefs);
+            setThreads(data.threads ?? []);
+            if (data.threads && data.threads.length > 0) {
+              setActiveThreadId(data.threads[0].id);
+            }
+          }
+          setAuthReady(true);
+        }
+      )
+      .catch(() => {
+        if (!cancelled) setAuthReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  // Subscribe to authenticated patron's shelfItems
+  // Load messages when activeThreadId changes for logged-in patron
   useEffect(() => {
-    if (!authReady || !user) return;
-    const shelfPath = `users/${user.uid}/shelfItems`;
-    const q = query(
-      collection(db, shelfPath),
-      where('userId', '==', user.uid),
-      limit(100)
-    );
+    if (!patron || !activeThreadId) return;
+    let cancelled = false;
+    fetch(`/api/user/threads/${encodeURIComponent(activeThreadId)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { thread?: { messages: ChatTurn[] } } | null) => {
+        if (!cancelled && data?.thread?.messages) {
+          setMessages(data.thread.messages);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [patron, activeThreadId]);
 
-    const unsub = onSnapshot(
-      q,
-      (snapshot) => {
-        const next: Record<string, ShelfEntry> = {};
-        snapshot.forEach((docSnap) => {
-          const d = docSnap.data();
-          const bookId = String(d.bookId || docSnap.id);
-          next[bookId] = {
-            bookId,
-            status: (d.status as ShelfStatus) || 'saved',
-            note: typeof d.note === 'string' ? d.note : '',
-            progressPercent:
-              typeof d.progressPercent === 'number' ? d.progressPercent : 0,
-            dueDate: typeof d.dueDate === 'string' ? d.dueDate : '',
-            updatedAtMs: timestampToMs(d.updatedAt),
-          };
-        });
-        setShelfMap(next);
-      },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, shelfPath);
-      }
-    );
-
-    return unsub;
-  }, [authReady, user]);
-
-  // Load authenticated patron's librarianThreads
-  const refreshThreads = useCallback(async (uid: string) => {
-    const threadsPath = `users/${uid}/librarianThreads`;
+  const refreshBookStats = useCallback(async () => {
     try {
-      const q = query(
-        collection(db, threadsPath),
-        where('userId', '==', uid),
-        orderBy('updatedAt', 'desc'),
-        limit(20)
-      );
-      const snap = await getDocs(q);
-      const list: LibrarianThreadSummary[] = snap.docs.map((d) => {
-        const data = d.data();
-        return {
-          id: d.id,
-          title: typeof data.title === 'string' ? data.title : 'Reference Inquiry',
-          preview: typeof data.preview === 'string' ? data.preview : '',
-          messageCount:
-            typeof data.messageCount === 'number' ? data.messageCount : 0,
-          updatedAtMs: timestampToMs(data.updatedAt),
-        };
-      });
-      setThreads(list);
-      return list;
-    } catch (err) {
-      handleFirestoreError(err, OperationType.LIST, threadsPath);
+      const res = await fetch('/api/books/stats');
+      if (res.ok) {
+        const data = (await res.json()) as BookStatsPayload;
+        setBookStats(data);
+      }
+    } catch {
+      // ignore
     }
   }, []);
 
   useEffect(() => {
-    if (!authReady || !user) return;
-    void refreshThreads(user.uid).then((list) => {
-      if (list && list.length > 0) {
-        setActiveThreadId(list[0].id);
-      } else {
-        setActiveThreadId(null);
-        setMessages([]);
-      }
-    });
-  }, [authReady, user, refreshThreads]);
+    void refreshBookStats();
+  }, [refreshBookStats]);
 
-  // Load messages for selected thread
+  // Refresh Spotify-style For-You shelves when history, shelf, or ratings change
   useEffect(() => {
-    if (!authReady || !user || !activeThreadId) return;
-    const msgPath = `users/${user.uid}/librarianThreads/${activeThreadId}/messages`;
-    const q = query(
-      collection(db, msgPath),
-      where('userId', '==', user.uid),
-      orderBy('createdAt', 'asc'),
-      limit(60)
-    );
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        const loaded: ChatTurn[] = snap.docs.map((d) => {
-          const data = d.data();
-          return {
-            id: d.id,
-            role: data.role === 'librarian' ? 'librarian' : 'user',
-            content: typeof data.content === 'string' ? data.content : '',
-            recommendedBookIds: Array.isArray(data.recommendedBookIds)
-              ? (data.recommendedBookIds as string[]).slice(0, 6)
-              : [],
-            createdAtMs: timestampToMs(data.createdAt),
-          };
-        });
-        setMessages(loaded);
-      },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, msgPath);
-      }
-    );
-    return unsub;
-  }, [authReady, user, activeThreadId]);
+    if (!authReady) return;
+    void refreshForYou(patron, shelfMap, readingHistory);
+  }, [authReady, patron, shelfMap, readingHistory, ratingsMap, refreshForYou]);
 
-  const handleSignIn = useCallback(async () => {
+  const applyPatronPayload = (data: {
+    patron: PatronProfile & {
+      shelf: Record<string, ShelfEntry>;
+      history: Record<string, ReadingHistoryEntry>;
+      ratings?: Record<string, number>;
+      prefs: ThemePrefs;
+    };
+    threads?: LibrarianThreadSummary[];
+  }) => {
+    setPatron({
+      id: data.patron.id,
+      username: data.patron.username,
+      displayName: data.patron.displayName,
+    });
+    setShelfMap(data.patron.shelf ?? {});
+    setReadingHistory(data.patron.history ?? {});
+    setRatingsMap(data.patron.ratings ?? {});
+    if (data.patron.prefs) setThemePrefs(data.patron.prefs);
+    setThreads(data.threads ?? []);
+    if (data.threads && data.threads.length > 0) {
+      setActiveThreadId(data.threads[0].id);
+    } else {
+      setActiveThreadId(null);
+      setMessages([]);
+    }
+  };
+
+  const handleLogin = useCallback(async (username: string, password: string): Promise<boolean> => {
     setAuthError(null);
     try {
-      await signInWithGoogle();
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Unable to complete Google sign-in.';
-      setAuthError(msg);
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAuthError(data.error || 'Sign in failed.');
+        return false;
+      }
+      applyPatronPayload(data);
+      return true;
+    } catch {
+      setAuthError('Network error while signing in.');
+      return false;
     }
   }, []);
+
+  const handleRegister = useCallback(
+    async (username: string, password: string, displayName?: string): Promise<boolean> => {
+      setAuthError(null);
+      try {
+        const res = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password, displayName }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setAuthError(data.error || 'Registration failed.');
+          return false;
+        }
+        applyPatronPayload(data);
+        return true;
+      } catch {
+        setAuthError('Network error while creating patron card.');
+        return false;
+      }
+    },
+    []
+  );
 
   const handleSignOut = useCallback(async () => {
-    setAuthError(null);
-    try {
-      await signOutPatron();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to sign out.';
-      setAuthError(msg);
-    }
+    await fetch('/api/auth/logout', { method: 'POST' });
+    setPatron(null);
+    setThreads([]);
+    setActiveThreadId(null);
+    setShelfMap(loadJson(LOCAL_SHELF_KEY, {}));
+    setReadingHistory(loadJson(LOCAL_HISTORY_KEY, {}));
+    setMessages(loadJson(LOCAL_CHAT_KEY, []));
   }, []);
 
   const upsertShelfEntry = useCallback(
@@ -309,270 +373,205 @@ export function useLibraryPersistence() {
         dueDate?: string;
       }
     ) => {
-      if (!isValidFirestoreId(bookId)) return;
+      const existing = shelfMap[bookId];
+      const nextStatus = updates.status ?? existing?.status ?? 'saved';
+      const nextDueDate =
+        updates.dueDate ??
+        (nextStatus === 'borrowed'
+          ? existing?.dueDate || computeDueDateString()
+          : '');
+      const nextEntry: ShelfEntry = {
+        bookId,
+        status: nextStatus,
+        note: updates.note ?? existing?.note ?? '',
+        progressPercent:
+          updates.progressPercent ??
+          existing?.progressPercent ??
+          (nextStatus === 'finished' ? 100 : 0),
+        dueDate: nextDueDate,
+        updatedAtMs: Date.now(),
+      };
 
-      const existingEntry = shelfMap[bookId];
-      const nextStatus: ShelfStatus =
-        updates.status ?? existingEntry?.status ?? 'saved';
-      const nextNote = (updates.note ?? existingEntry?.note ?? '').slice(
-        0,
-        2000
-      );
-      const nextProgress = Math.min(
-        100,
-        Math.max(
-          0,
-          Math.round(
-            updates.progressPercent ??
-              (nextStatus === 'finished'
-                ? 100
-                : existingEntry?.progressPercent ?? 0)
-          )
-        )
-      );
-      const nextDueDate = (
-        updates.dueDate !== undefined
-          ? updates.dueDate
-          : nextStatus === 'borrowed'
-            ? existingEntry?.dueDate || computeDueDateString()
-            : ''
-      ).slice(0, 40);
+      setShelfMap((prev) => {
+        const next = { ...prev, [bookId]: nextEntry };
+        if (!patron) saveJson(LOCAL_SHELF_KEY, next);
+        return next;
+      });
 
-      if (!user) {
-        const nextMap = {
-          ...shelfMap,
-          [bookId]: {
-            bookId,
-            status: nextStatus,
-            note: nextNote,
-            progressPercent: nextProgress,
-            dueDate: nextDueDate,
-            updatedAtMs: Date.now(),
-          },
-        };
-        setShelfMap(nextMap);
-        saveLocalShelf(nextMap);
-        return;
-      }
-
-      const itemPath = `users/${user.uid}/shelfItems/${bookId}`;
-      const itemRef = doc(db, 'users', user.uid, 'shelfItems', bookId);
-      try {
-        if (!existingEntry) {
-          await setDoc(itemRef, {
-            userId: user.uid,
-            bookId,
-            status: nextStatus,
-            note: nextNote,
-            progressPercent: nextProgress,
-            dueDate: nextDueDate,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          await updateDoc(itemRef, {
-            status: nextStatus,
-            note: nextNote,
-            progressPercent: nextProgress,
-            dueDate: nextDueDate,
-            updatedAt: serverTimestamp(),
-          });
-        }
-      } catch (err) {
-        handleFirestoreError(
-          err,
-          existingEntry ? OperationType.UPDATE : OperationType.CREATE,
-          itemPath
-        );
+      if (patron) {
+        await fetch('/api/user/shelf', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextEntry),
+        });
       }
     },
-    [shelfMap, user]
+    [patron, shelfMap]
   );
 
   const removeShelfEntry = useCallback(
     async (bookId: string) => {
-      if (!isValidFirestoreId(bookId)) return;
-      if (!user) {
-        const nextMap = { ...shelfMap };
-        delete nextMap[bookId];
-        setShelfMap(nextMap);
-        saveLocalShelf(nextMap);
-        return;
-      }
-
-      const itemPath = `users/${user.uid}/shelfItems/${bookId}`;
-      try {
-        await deleteDoc(doc(db, 'users', user.uid, 'shelfItems', bookId));
-      } catch (err) {
-        handleFirestoreError(err, OperationType.DELETE, itemPath);
+      setShelfMap((prev) => {
+        const next = { ...prev };
+        delete next[bookId];
+        if (!patron) saveJson(LOCAL_SHELF_KEY, next);
+        return next;
+      });
+      if (patron) {
+        await fetch(`/api/user/shelf/${encodeURIComponent(bookId)}`, {
+          method: 'DELETE',
+        });
       }
     },
-    [shelfMap, user]
+    [patron]
+  );
+
+  const recordReadingProgress = useCallback(
+    async (bookId: string, page: number, totalPages: number) => {
+      const now = Date.now();
+      const pct = totalPages > 0 ? Math.min(100, Math.round((page / totalPages) * 100)) : 0;
+      setReadingHistory((prev) => {
+        const prevRec = prev[bookId];
+        const nextRec: ReadingHistoryEntry = {
+          bookId,
+          page,
+          totalPages,
+          progressPercent: Math.max(pct, prevRec?.progressPercent ?? 0),
+          finished: Boolean(prevRec?.finished) || (totalPages > 0 && page >= totalPages),
+          firstReadAtMs: prevRec?.firstReadAtMs ?? now,
+          lastReadAtMs: now,
+        };
+        const next = { ...prev, [bookId]: nextRec };
+        if (!patron) saveJson(LOCAL_HISTORY_KEY, next);
+        return next;
+      });
+
+      if (patron) {
+        await fetch('/api/user/history', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ bookId, page, totalPages }),
+        });
+      }
+    },
+    [patron]
+  );
+
+  const updateThemePrefs = useCallback(
+    async (partial: Partial<ThemePrefs>) => {
+      setThemePrefs((prev) => ({ ...prev, ...partial }));
+      if (patron) {
+        await fetch('/api/user/preferences', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(partial),
+        });
+      }
+    },
+    [patron]
   );
 
   const startNewThread = useCallback(() => {
     setActiveThreadId(null);
     setMessages([]);
-    if (!user) {
-      saveLocalChat([]);
-    }
-  }, [user]);
+    if (!patron) saveJson(LOCAL_CHAT_KEY, []);
+  }, [patron]);
 
   const selectThread = useCallback((threadId: string) => {
     setActiveThreadId(threadId);
   }, []);
 
-  const persistChatPair = useCallback(
-    async (
+  const appendChatPair = useCallback(
+    (
       userText: string,
       librarianText: string,
-      recommendedBookIds: string[]
+      recommendedBookIds: string[],
+      externalPicks?: ExternalPickCard[],
+      source?: string,
+      serverThreadId?: string | null
     ) => {
-      const cleanUserText = userText.trim().slice(0, 8000);
-      const cleanLibText = librarianText.trim().slice(0, 8000);
-      const cleanIds = recommendedBookIds
-        .filter((id) => isValidFirestoreId(id))
-        .slice(0, 6);
-
-      if (!user) {
-        const now = Date.now();
-        const nextTurns: ChatTurn[] = [
-          ...messages,
-          {
-            id: `u_${now}`,
-            role: 'user',
-            content: cleanUserText,
-            recommendedBookIds: [],
-            createdAtMs: now,
-          },
-          {
-            id: `l_${now + 1}`,
-            role: 'librarian',
-            content: cleanLibText,
-            recommendedBookIds: cleanIds,
-            createdAtMs: now + 1,
-          },
-        ];
-        setMessages(nextTurns);
-        saveLocalChat(nextTurns);
-        return;
-      }
-
-      const uid = user.uid;
-      let threadId = activeThreadId;
-      const isNewThread = !threadId;
-      if (!threadId) {
-        threadId = `thread_${Date.now()}_${Math.random()
-          .toString(36)
-          .slice(2, 7)}`;
-      }
-
-      const threadRef = doc(db, 'users', uid, 'librarianThreads', threadId);
-      const threadPath = `users/${uid}/librarianThreads/${threadId}`;
-      const title = cleanUserText.slice(0, 72) || 'Reference Inquiry';
-      const preview = cleanLibText.slice(0, 140);
-      const nextCount = Math.min(500, messages.length + 2);
-
-      try {
-        if (isNewThread) {
-          await setDoc(threadRef, {
-            userId: uid,
-            title,
-            preview,
-            messageCount: nextCount,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          await updateDoc(threadRef, {
-            title,
-            preview,
-            messageCount: nextCount,
-            updatedAt: serverTimestamp(),
-          });
+      const now = Date.now();
+      const userTurn: ChatTurn = {
+        id: `u-${now}`,
+        role: 'user',
+        content: userText,
+        recommendedBookIds: [],
+        createdAtMs: now,
+      };
+      const botTurn: ChatTurn = {
+        id: `l-${now + 1}`,
+        role: 'librarian',
+        content: librarianText,
+        recommendedBookIds,
+        externalPicks,
+        source,
+        createdAtMs: now + 1,
+      };
+      setMessages((prev) => {
+        const next = [...prev, userTurn, botTurn].slice(-40);
+        if (!patron) saveJson(LOCAL_CHAT_KEY, next);
+        return next;
+      });
+      if (serverThreadId) {
+        setActiveThreadId(serverThreadId);
+        if (patron) {
+          fetch('/api/user/threads')
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d: { threads?: LibrarianThreadSummary[] } | null) => {
+              if (d?.threads) setThreads(d.threads);
+            })
+            .catch(() => {});
         }
-      } catch (err) {
-        handleFirestoreError(
-          err,
-          isNewThread ? OperationType.CREATE : OperationType.UPDATE,
-          threadPath
-        );
       }
-
-      const nowSlug = Date.now();
-      const userMsgId = `m_${nowSlug}_u`;
-      const libMsgId = `m_${nowSlug + 1}_l`;
-
-      try {
-        await setDoc(
-          doc(
-            db,
-            'users',
-            uid,
-            'librarianThreads',
-            threadId,
-            'messages',
-            userMsgId
-          ),
-          {
-            userId: uid,
-            threadId,
-            role: 'user',
-            content: cleanUserText,
-            recommendedBookIds: [],
-            createdAt: serverTimestamp(),
-          }
-        );
-
-        await setDoc(
-          doc(
-            db,
-            'users',
-            uid,
-            'librarianThreads',
-            threadId,
-            'messages',
-            libMsgId
-          ),
-          {
-            userId: uid,
-            threadId,
-            role: 'librarian',
-            content: cleanLibText,
-            recommendedBookIds: cleanIds,
-            createdAt: serverTimestamp(),
-          }
-        );
-      } catch (err) {
-        handleFirestoreError(
-          err,
-          OperationType.CREATE,
-          `${threadPath}/messages`
-        );
-      }
-
-      if (isNewThread) {
-        setActiveThreadId(threadId);
-      }
-      void refreshThreads(uid);
     },
-    [activeThreadId, messages, refreshThreads, user]
+    [patron]
+  );
+
+  const rateBook = useCallback(
+    async (bookId: string, rating: number) => {
+      const clamped = Math.min(5, Math.max(1, Math.round(rating)));
+      setRatingsMap((prev) => {
+        const next = { ...prev, [bookId]: clamped };
+        if (!patron) saveJson(LOCAL_RATINGS_KEY, next);
+        return next;
+      });
+      if (patron) {
+        await fetch('/api/user/rating', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ bookId, rating: clamped }),
+        });
+        void refreshBookStats();
+      }
+    },
+    [patron, refreshBookStats]
   );
 
   return {
     authReady,
-    user,
+    patron,
     authError,
-    handleSignIn,
+    setAuthError,
+    handleLogin,
+    handleRegister,
     handleSignOut,
     shelfMap,
     upsertShelfEntry,
     removeShelfEntry,
+    readingHistory,
+    recordReadingProgress,
+    ratingsMap,
+    bookStats,
+    rateBook,
+    themePrefs,
+    updateThemePrefs,
+    forYouShelves,
+    refreshForYou,
     threads,
     activeThreadId,
     messages,
     startNewThread,
     selectThread,
-    persistChatPair,
+    appendChatPair,
   };
 }
