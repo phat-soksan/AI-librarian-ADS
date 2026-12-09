@@ -1,0 +1,889 @@
+import { useMemo, useState } from 'react';
+import {
+  ArrowRight,
+  Bookmark,
+  Check,
+  MessageSquare,
+  Search,
+  X,
+} from 'lucide-react';
+import {
+  COLLECTIONS,
+  HERO_READING_ROOM_IMAGE,
+  LIBRARIAN_AVATAR_IMAGE,
+  LIBRARY_CATALOG,
+  type AvailabilityStatus,
+  type CollectionName,
+  type LibraryBook,
+} from './data/catalog';
+import { useLibraryPersistence } from './hooks/useLibraryPersistence';
+import { BookCover } from './components/BookCover';
+import { BookDetailModal } from './components/BookDetailModal';
+import { LibrarianDrawer } from './components/LibrarianDrawer';
+import { MyShelfView } from './components/MyShelfView';
+import { ReadingRoomView } from './components/ReadingRoomView';
+
+type ActiveSection = 'catalog' | 'collections' | 'reading-room' | 'shelf';
+type SortOption = 'featured' | 'title-asc' | 'year-asc' | 'year-desc';
+
+const COLLECTION_DESCRIPTIONS: Record<CollectionName, string> = {
+  'Novels & Fiction':
+    'Historical novels, coastal mysteries, maritime epics, and contemporary literary fiction.',
+  'Literature & Letters':
+    'Epistolary editions, coastal notebooks, and contemporary essays on literary translation.',
+  'Astronomy & Science':
+    'Celestial planispheres, maritime chronometry, and optical glassmaking treatises.',
+  'Botany & Natural History':
+    'Field herbaria, Mediterranean flora plates, and high-altitude ecological surveys.',
+  'Architecture & Design':
+    'Monographs on stone proportion, courtyard daylight, borrowed scenery, and book typography.',
+  'Philosophy & History':
+    'Inquiries into memory palaces, archival indexing, and the civic ethics of slow attention.',
+  'Music & Aesthetics':
+    'Acoustic architecture of historic halls and six centuries of unaccompanied string repertoire.',
+};
+
+export default function App() {
+  const {
+    user,
+    authError,
+    handleSignIn,
+    handleSignOut,
+    shelfMap,
+    upsertShelfEntry,
+    removeShelfEntry,
+    threads,
+    activeThreadId,
+    messages,
+    startNewThread,
+    selectThread,
+    persistChatPair,
+  } = useLibraryPersistence();
+
+  const [activeSection, setActiveSection] = useState<ActiveSection>('catalog');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCollection, setSelectedCollection] = useState<
+    'All' | CollectionName
+  >('All');
+  const [selectedAvailability, setSelectedAvailability] = useState<
+    'All' | AvailabilityStatus
+  >('All');
+  const [sortBy, setSortBy] = useState<SortOption>('featured');
+
+  const [inspectedBook, setInspectedBook] = useState<LibraryBook | null>(null);
+  const [readingRoomBook, setReadingRoomBook] = useState<LibraryBook>(
+    LIBRARY_CATALOG[0]
+  );
+  const [isLibrarianOpen, setIsLibrarianOpen] = useState(false);
+  const [pendingLibrarianPrompt, setPendingLibrarianPrompt] = useState<
+    string | null
+  >(null);
+  const [heroImageFailed, setHeroImageFailed] = useState(false);
+  const [librarianThumbFailed, setLibrarianThumbFailed] = useState(false);
+
+  const filteredBooks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = LIBRARY_CATALOG.filter((book) => {
+      if (
+        selectedCollection !== 'All' &&
+        book.collection !== selectedCollection
+      ) {
+        return false;
+      }
+      if (
+        selectedAvailability !== 'All' &&
+        book.availability !== selectedAvailability
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      const hay = [
+        book.title,
+        book.subtitle,
+        book.author,
+        book.collection,
+        book.callNumber,
+        book.synopsis,
+        ...book.subjects,
+      ]
+        .join(' ')
+        .toLowerCase();
+      return q.split(/\s+/).every((term) => hay.includes(term));
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'title-asc') return a.title.localeCompare(b.title);
+      if (sortBy === 'year-asc') return a.year - b.year;
+      if (sortBy === 'year-desc') return b.year - a.year;
+      return Number(Boolean(b.featured)) - Number(Boolean(a.featured));
+    });
+  }, [searchQuery, selectedCollection, selectedAvailability, sortBy]);
+
+  const shelfCount = Object.keys(shelfMap).length;
+
+  const openLibrarianWithPrompt = (prompt?: string) => {
+    if (prompt) {
+      setPendingLibrarianPrompt(prompt);
+    }
+    setIsLibrarianOpen(true);
+  };
+
+  const handleAskAboutBook = (book: LibraryBook) => {
+    setInspectedBook(null);
+    openLibrarianWithPrompt(
+      `Tell me more about "${book.title}" (${book.callNumber}) by ${book.author} and suggest one related volume in the Athenaeum catalog.`
+    );
+  };
+
+  const handleOpenReadingRoom = (book: LibraryBook) => {
+    setInspectedBook(null);
+    setReadingRoomBook(book);
+    setActiveSection('reading-room');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  return (
+    <div id="top" className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#1C1917]">
+      {/* Strict 3-Zone Top Bar Contract */}
+      <header className="border-b border-stone-200 bg-[#FAF9F6]">
+        <div className="max-w-7xl mx-auto px-6 sm:px-10 h-18 flex items-center justify-between gap-8">
+          {/* Zone 1: Single-element Brand Wordmark */}
+          <button
+            type="button"
+            onClick={() => setActiveSection('catalog')}
+            className="font-serif text-2xl font-semibold tracking-tight text-stone-900 whitespace-nowrap shrink-0 text-left"
+          >
+            Athenaeum
+          </button>
+
+          {/* Zone 2: 4 Single-line Navigation Links */}
+          <nav
+            aria-label="Primary Library Navigation"
+            className="hidden md:flex items-center gap-7 text-sm font-medium"
+          >
+            {(
+              [
+                ['catalog', 'Catalog'],
+                ['collections', 'Collections'],
+                ['reading-room', 'Reading Room'],
+                ['shelf', 'My Shelf'],
+              ] as const
+            ).map(([key, label]) => {
+              const isActive = activeSection === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setActiveSection(key)}
+                  className={`py-1 transition-colors whitespace-nowrap shrink-0 border-b ${
+                    isActive
+                      ? 'text-stone-900 border-[#1B3B6F]'
+                      : 'text-stone-600 border-transparent hover:text-stone-900'
+                  }`}
+                >
+                  {label}
+                  {key === 'shelf' && shelfCount > 0 ? (
+                    <span className="ml-1.5 font-mono text-xs text-stone-500 tabular-nums">
+                      ({shelfCount})
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Zone 3: 1 Primary Action */}
+          <div className="shrink-0">
+            <button
+              type="button"
+              onClick={() => openLibrarianWithPrompt()}
+              className="px-4 py-2 text-xs sm:text-sm font-medium bg-[#1B3B6F] text-white hover:bg-[#152E58] transition-colors flex items-center gap-2 whitespace-nowrap shrink-0"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>Ask Librarian</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile Sub-Navigation */}
+        <nav
+          aria-label="Mobile Library Navigation"
+          className="md:hidden border-t border-stone-200 px-6 py-2 flex items-center gap-5 overflow-x-auto text-xs font-medium"
+        >
+          {(
+            [
+              ['catalog', 'Catalog'],
+              ['collections', 'Collections'],
+              ['reading-room', 'Reading Room'],
+              ['shelf', `My Shelf (${shelfCount})`],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setActiveSection(key)}
+              className={`py-1 whitespace-nowrap shrink-0 border-b ${
+                activeSection === key
+                  ? 'text-stone-900 border-[#1B3B6F]'
+                  : 'text-stone-600 border-transparent'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+      </header>
+
+      {/* Main Content Area */}
+      <main className="flex-1">
+        {activeSection === 'catalog' && (
+          <>
+            {/* Editorial Hero Split */}
+            <section className="max-w-7xl mx-auto px-6 sm:px-10 pt-10 pb-12">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
+                <div className="lg:col-span-6 flex flex-col justify-between py-2">
+                  <div className="space-y-5">
+                    <p className="text-xs uppercase tracking-widest text-stone-500">
+                      Athenaeum Archival Holdings
+                    </p>
+                    <h1 className="font-serif text-4xl sm:text-5xl lg:text-[54px] font-semibold text-stone-900 leading-[1.08] text-balance">
+                      Rare monographs, enduring letters, and guided reference inquiry.
+                    </h1>
+                    <p className="text-base text-stone-600 leading-relaxed max-w-xl">
+                      Explore {LIBRARY_CATALOG.length} digitized editions
+                      spanning literary novels, astronomy, botany, architecture,
+                      and letters—or consult Clara Vance at our AI Reference
+                      Desk for tailored reading pathways.
+                    </p>
+                  </div>
+
+                  {/* Primary Catalog Search & Quick Actions */}
+                  <div className="mt-8 space-y-4">
+                    <div className="relative flex items-center">
+                      <Search className="w-4 h-4 text-stone-400 absolute left-3.5 pointer-events-none" />
+                      <input
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search by title, author, subject, or call number…"
+                        aria-label="Search library catalog"
+                        className="w-full bg-white border border-stone-300 pl-10 pr-10 py-3 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-[#1B3B6F]"
+                      />
+                      {searchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setSearchQuery('')}
+                          aria-label="Clear search"
+                          className="absolute right-3 p-1 text-stone-400 hover:text-stone-700"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3">
+                      <a
+                        href="#catalog-stacks"
+                        className="px-5 py-2.5 text-sm font-medium bg-stone-900 text-white hover:bg-stone-800 transition-colors whitespace-nowrap"
+                      >
+                        Browse Catalog
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openLibrarianWithPrompt(
+                            'I am new to the Athenaeum. What three books should I start with?'
+                          )
+                        }
+                        className="px-5 py-2.5 text-sm font-medium border border-stone-300 text-stone-800 hover:bg-stone-100 transition-colors whitespace-nowrap"
+                      >
+                        Ask Clara for Recommendations
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Column: Sunlit Reading Hall */}
+                <div className="lg:col-span-6 flex flex-col">
+                  <div className="flex-1 min-h-[280px] lg:min-h-[380px] bg-stone-200 border border-stone-200 overflow-hidden">
+                    {!heroImageFailed ? (
+                      <img
+                        src={HERO_READING_ROOM_IMAGE}
+                        alt="Sunlit limestone arches and oak bookshelves inside the Athenaeum main reading room"
+                        referrerPolicy="no-referrer"
+                        onError={() => setHeroImageFailed(true)}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-gradient-to-br from-stone-200 to-stone-300 flex items-center justify-center p-8 text-center">
+                        <p className="font-serif text-2xl text-stone-700 italic">
+                          Athenaeum Main Reading Room
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                  <p className="text-xs font-serif italic text-stone-500 mt-2">
+                    Fig. 1 — North Clerestory Reading Hall and Reference Gallery.
+                  </p>
+                </div>
+              </div>
+
+              {/* Operational Utility Strip (4-Column Full-Width Below Hero) */}
+              <div className="mt-10 grid grid-cols-2 lg:grid-cols-4 border-y border-stone-200 py-4 gap-6 text-xs">
+                <div>
+                  <span className="text-stone-500 uppercase tracking-wider block">
+                    Catalog Holdings
+                  </span>
+                  <span className="text-sm font-medium text-stone-900 tabular-nums mt-0.5 block">
+                    {LIBRARY_CATALOG.length} Curated Volumes
+                  </span>
+                </div>
+                <div>
+                  <span className="text-stone-500 uppercase tracking-wider block">
+                    Disciplines
+                  </span>
+                  <span className="text-sm font-medium text-stone-900 tabular-nums mt-0.5 block">
+                    {COLLECTIONS.length} Archival Collections
+                  </span>
+                </div>
+                <div>
+                  <span className="text-stone-500 uppercase tracking-wider block">
+                    Reference Desk
+                  </span>
+                  <span className="text-sm font-medium text-stone-900 mt-0.5 block">
+                    Clara Vance · AI Librarian
+                  </span>
+                </div>
+                <div>
+                  <span className="text-stone-500 uppercase tracking-wider block">
+                    Digital Circulation
+                  </span>
+                  <span className="text-sm font-medium text-stone-900 tabular-nums mt-0.5 block">
+                    14-Day Standard Loan
+                  </span>
+                </div>
+              </div>
+            </section>
+
+            {/* AI Reference Desk Invitation Strip */}
+            <section className="max-w-7xl mx-auto px-6 sm:px-10 pb-12">
+              <div className="bg-[#F2EFE9] border border-stone-200 p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+                <div className="flex items-start sm:items-center gap-4">
+                  <div className="w-14 h-14 overflow-hidden border border-stone-300 bg-white shrink-0">
+                    {!librarianThumbFailed ? (
+                      <img
+                        src={LIBRARIAN_AVATAR_IMAGE}
+                        alt="Clara Vance"
+                        referrerPolicy="no-referrer"
+                        onError={() => setLibrarianThumbFailed(true)}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center font-serif text-lg font-semibold text-stone-700">
+                        CV
+                      </div>
+                    )}
+                  </div>
+                  <div>
+                    <p className="text-xs uppercase tracking-widest text-stone-500">
+                      AI Reference Desk
+                    </p>
+                    <h2 className="font-serif text-2xl font-semibold text-stone-900">
+                      Not sure where to begin? Ask Clara Vance.
+                    </h2>
+                    <p className="text-sm text-stone-600 mt-0.5">
+                      Ask for thematic reading lists, call numbers, or
+                      side-by-side comparisons across any collection.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openLibrarianWithPrompt(
+                        'Recommend three atmospheric novels from the Novels & Fiction collection.'
+                      )
+                    }
+                    className="px-3.5 py-2 text-xs font-medium bg-white border border-stone-300 text-stone-800 hover:border-[#1B3B6F] transition-colors whitespace-nowrap"
+                  >
+                    Literary Novels
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openLibrarianWithPrompt(
+                        'Recommend books about architecture, stone, and natural daylight.'
+                      )
+                    }
+                    className="px-3.5 py-2 text-xs font-medium bg-white border border-stone-300 text-stone-800 hover:border-[#1B3B6F] transition-colors whitespace-nowrap"
+                  >
+                    Architecture & Light
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openLibrarianWithPrompt(
+                        'What botany or natural history illustrations are available?'
+                      )
+                    }
+                    className="px-3.5 py-2 text-xs font-medium bg-white border border-stone-300 text-stone-800 hover:border-[#1B3B6F] transition-colors whitespace-nowrap"
+                  >
+                    Botanical Plates
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openLibrarianWithPrompt()}
+                    className="px-4 py-2 text-xs font-medium bg-[#1B3B6F] text-white hover:bg-[#152E58] transition-colors flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <span>Open Reference Desk</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            {/* Full Library Stacks & Filters */}
+            <section
+              id="catalog-stacks"
+              className="max-w-7xl mx-auto px-6 sm:px-10 pb-20 space-y-8"
+            >
+              <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-stone-200 pb-5">
+                <div>
+                  <p className="text-xs uppercase tracking-widest text-stone-500 mb-1">
+                    Catalogue Raisonne
+                  </p>
+                  <h2 className="font-serif text-3xl font-semibold text-stone-900">
+                    The Stacks
+                  </h2>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <label htmlFor="availability-filter" className="sr-only">
+                    Filter by availability
+                  </label>
+                  <select
+                    id="availability-filter"
+                    value={selectedAvailability}
+                    onChange={(e) =>
+                      setSelectedAvailability(
+                        e.target.value as 'All' | AvailabilityStatus
+                      )
+                    }
+                    className="bg-white border border-stone-300 px-3 py-2 text-xs text-stone-800 focus:outline-none focus:border-[#1B3B6F]"
+                  >
+                    <option value="All">All Availability</option>
+                    <option value="Available">Available</option>
+                    <option value="Digital Edition">Digital Edition</option>
+                    <option value="Reading Room Only">Reading Room Only</option>
+                  </select>
+
+                  <label htmlFor="catalog-sort" className="sr-only">
+                    Sort catalog
+                  </label>
+                  <select
+                    id="catalog-sort"
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as SortOption)}
+                    className="bg-white border border-stone-300 px-3 py-2 text-xs text-stone-800 focus:outline-none focus:border-[#1B3B6F]"
+                  >
+                    <option value="featured">Curatorial Order</option>
+                    <option value="title-asc">Title (A–Z)</option>
+                    <option value="year-asc">Publication Year (Oldest)</option>
+                    <option value="year-desc">Publication Year (Newest)</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Collection Filter Tabs */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {(['All', ...COLLECTIONS] as const).map((col) => {
+                  const active = selectedCollection === col;
+                  return (
+                    <button
+                      key={col}
+                      type="button"
+                      onClick={() => setSelectedCollection(col)}
+                      className={`px-3.5 py-2 text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
+                        active
+                          ? 'bg-stone-900 text-white border-stone-900'
+                          : 'bg-white text-stone-700 border-stone-200 hover:border-stone-400'
+                      }`}
+                    >
+                      {col}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Results Count */}
+              <div className="flex items-center justify-between text-xs text-stone-500">
+                <span className="tabular-nums">
+                  Showing {filteredBooks.length} of {LIBRARY_CATALOG.length}{' '}
+                  volumes
+                </span>
+                {(searchQuery ||
+                  selectedCollection !== 'All' ||
+                  selectedAvailability !== 'All') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setSelectedCollection('All');
+                      setSelectedAvailability('All');
+                    }}
+                    className="text-[#1B3B6F] hover:underline"
+                  >
+                    Reset Filters
+                  </button>
+                )}
+              </div>
+
+              {/* Catalog Grid */}
+              {filteredBooks.length === 0 ? (
+                <div className="bg-white border border-stone-200 p-12 text-center space-y-4">
+                  <h3 className="font-serif text-2xl font-semibold text-stone-900">
+                    No matching volumes found
+                  </h3>
+                  <p className="text-sm text-stone-600 max-w-md mx-auto">
+                    Try clearing your search terms, or ask Clara Vance to
+                    recommend related holdings across other collections.
+                  </p>
+                  <div className="flex items-center justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setSelectedCollection('All');
+                        setSelectedAvailability('All');
+                      }}
+                      className="px-4 py-2 text-xs font-medium border border-stone-300 text-stone-800 hover:bg-stone-100 whitespace-nowrap"
+                    >
+                      Show All Volumes
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openLibrarianWithPrompt(
+                          searchQuery
+                            ? `I searched the catalog for "${searchQuery}" and found no direct matches. Which Athenaeum volumes come closest?`
+                            : undefined
+                        )
+                      }
+                      className="px-4 py-2 text-xs font-medium bg-[#1B3B6F] text-white hover:bg-[#152E58] whitespace-nowrap"
+                    >
+                      Ask Librarian Instead
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+                  {filteredBooks.map((book) => {
+                    const entry = shelfMap[book.id];
+                    return (
+                      <article
+                        key={book.id}
+                        className="group bg-white border border-stone-200 flex flex-col justify-between transition-colors hover:border-stone-400"
+                      >
+                        <div className="p-6 space-y-5">
+                          <button
+                            type="button"
+                            onClick={() => setInspectedBook(book)}
+                            className="w-full block text-left"
+                          >
+                            <BookCover book={book} size="md" />
+                          </button>
+
+                          <div className="space-y-2">
+                            {/* Zero-Pill Unboxed Metadata Line */}
+                            <div className="flex items-center gap-2 text-xs text-stone-500 truncate">
+                              <span className="truncate">{book.collection}</span>
+                              <span aria-hidden="true">·</span>
+                              <span className="tabular-nums shrink-0">
+                                {book.year}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono shrink-0">
+                                {book.callNumber}
+                              </span>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => setInspectedBook(book)}
+                              className="text-left block"
+                            >
+                              <h3 className="font-serif text-2xl font-semibold text-stone-900 group-hover:text-[#1B3B6F] transition-colors leading-snug text-balance">
+                                {book.title}
+                              </h3>
+                            </button>
+
+                            <p className="text-xs font-medium text-stone-700">
+                              {book.author}
+                            </p>
+
+                            <p className="text-sm text-stone-600 leading-relaxed line-clamp-2">
+                              {book.synopsis}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="px-6 py-3.5 border-t border-stone-200/80 flex items-center justify-between gap-4 text-xs">
+                          <span className="text-stone-500">
+                            {book.availability}
+                          </span>
+
+                          <div className="flex items-center gap-3 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (entry && entry.status === 'saved') {
+                                  void removeShelfEntry(book.id);
+                                } else if (!entry) {
+                                  void upsertShelfEntry(book.id, {
+                                    status: 'saved',
+                                  });
+                                } else {
+                                  setActiveSection('shelf');
+                                }
+                              }}
+                              className={`flex items-center gap-1 font-medium transition-colors whitespace-nowrap ${
+                                entry
+                                  ? 'text-[#1C4532]'
+                                  : 'text-stone-600 hover:text-stone-900'
+                              }`}
+                            >
+                              {entry ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5" />
+                                  <span>
+                                    {entry.status === 'borrowed'
+                                      ? 'On Loan'
+                                      : entry.status === 'finished'
+                                        ? 'Finished'
+                                        : 'Saved'}
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  <Bookmark className="w-3.5 h-3.5" />
+                                  <span>Save</span>
+                                </>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setInspectedBook(book)}
+                              className="font-medium text-[#1B3B6F] hover:underline whitespace-nowrap"
+                            >
+                              Inspect
+                            </button>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </>
+        )}
+
+        {activeSection === 'collections' && (
+          <section className="max-w-7xl mx-auto px-6 sm:px-10 py-12 space-y-10">
+            <div className="border-b border-stone-200 pb-6">
+              <p className="text-xs uppercase tracking-widest text-stone-500 mb-2">
+                Curatorial Departments
+              </p>
+              <h1 className="font-serif text-4xl sm:text-5xl font-semibold text-stone-900 text-balance">
+                Library Collections
+              </h1>
+              <p className="text-base text-stone-600 mt-2 max-w-2xl leading-relaxed">
+                Each Athenaeum department gathers primary monographs, field
+                studies, and critical essays into an open reference sequence.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {COLLECTIONS.map((col, idx) => {
+                const colBooks = LIBRARY_CATALOG.filter(
+                  (b) => b.collection === col
+                );
+                return (
+                  <div
+                    key={col}
+                    className="bg-white border border-stone-200 p-7 flex flex-col justify-between gap-6"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between text-xs text-stone-500 font-mono">
+                        <span>0{idx + 1}.</span>
+                        <span className="tabular-nums">
+                          {colBooks.length} Volumes
+                        </span>
+                      </div>
+                      <h2 className="font-serif text-2xl font-semibold text-stone-900">
+                        {col}
+                      </h2>
+                      <p className="text-sm text-stone-600 leading-relaxed">
+                        {COLLECTION_DESCRIPTIONS[col]}
+                      </p>
+
+                      <ul className="pt-2 border-t border-stone-100 space-y-1.5 text-xs text-stone-700">
+                        {colBooks.map((b) => (
+                          <li key={b.id} className="truncate">
+                            <button
+                              type="button"
+                              onClick={() => setInspectedBook(b)}
+                              className="hover:text-[#1B3B6F] hover:underline text-left truncate max-w-full"
+                            >
+                              {b.title.split(':')[0]} ({b.year})
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedCollection(col);
+                          setActiveSection('catalog');
+                        }}
+                        className="text-xs font-medium text-[#1B3B6F] hover:underline flex items-center gap-1 whitespace-nowrap"
+                      >
+                        <span>View in Catalog</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openLibrarianWithPrompt(
+                            `Give me an overview of the ${col} collection and suggest where to start.`
+                          )
+                        }
+                        className="text-xs text-stone-600 hover:text-stone-900 whitespace-nowrap"
+                      >
+                        Ask Clara
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {activeSection === 'reading-room' && (
+          <ReadingRoomView
+            activeBook={readingRoomBook}
+            shelfMap={shelfMap}
+            onSelectBook={(book) => setReadingRoomBook(book)}
+            onUpsertShelf={(bookId, updates) =>
+              upsertShelfEntry(bookId, updates)
+            }
+            onAskLibrarian={handleAskAboutBook}
+          />
+        )}
+
+        {activeSection === 'shelf' && (
+          <MyShelfView
+            user={user}
+            authError={authError}
+            shelfMap={shelfMap}
+            onSignIn={handleSignIn}
+            onSignOut={handleSignOut}
+            onInspectBook={(book) => setInspectedBook(book)}
+            onOpenReadingRoom={handleOpenReadingRoom}
+            onUpsertShelf={upsertShelfEntry}
+            onRemoveShelf={removeShelfEntry}
+            onBrowseCatalog={() => setActiveSection('catalog')}
+          />
+        )}
+      </main>
+
+      {/* Quiet Editorial Footer */}
+      <footer className="border-t border-stone-200 bg-white">
+        <div className="max-w-7xl mx-auto px-6 sm:px-10 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-stone-500">
+          <div className="flex items-center gap-3">
+            <span className="font-serif text-base font-semibold text-stone-900">
+              Athenaeum
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>Digital Archive & Reference Desk</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-5">
+            <button
+              type="button"
+              onClick={() => setActiveSection('catalog')}
+              className="hover:text-stone-900 transition-colors"
+            >
+              Catalog
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSection('collections')}
+              className="hover:text-stone-900 transition-colors"
+            >
+              Collections
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSection('reading-room')}
+              className="hover:text-stone-900 transition-colors"
+            >
+              Reading Room
+            </button>
+            <button
+              type="button"
+              onClick={() => openLibrarianWithPrompt()}
+              className="hover:text-stone-900 transition-colors"
+            >
+              Ask Librarian
+            </button>
+          </div>
+        </div>
+      </footer>
+
+      {/* Book Dossier Modal */}
+      <BookDetailModal
+        book={inspectedBook}
+        shelfEntry={inspectedBook ? shelfMap[inspectedBook.id] : undefined}
+        onClose={() => setInspectedBook(null)}
+        onUpsertShelf={upsertShelfEntry}
+        onRemoveShelf={removeShelfEntry}
+        onAskLibrarian={handleAskAboutBook}
+        onOpenReadingRoom={handleOpenReadingRoom}
+      />
+
+      {/* AI Librarian Drawer */}
+      <LibrarianDrawer
+        isOpen={isLibrarianOpen}
+        onClose={() => setIsLibrarianOpen(false)}
+        messages={messages}
+        threads={threads}
+        activeThreadId={activeThreadId}
+        isSignedIn={Boolean(user)}
+        shelfMap={shelfMap}
+        pendingPrompt={pendingLibrarianPrompt}
+        activeBookId={
+          inspectedBook?.id ||
+          (activeSection === 'reading-room' ? readingRoomBook.id : null)
+        }
+        onClearPendingPrompt={() => setPendingLibrarianPrompt(null)}
+        onPersistChatPair={persistChatPair}
+        onNewThread={startNewThread}
+        onSelectThread={selectThread}
+        onInspectBook={(book) => {
+          setIsLibrarianOpen(false);
+          setInspectedBook(book);
+        }}
+        onUpsertShelf={upsertShelfEntry}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,204 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPatronProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && (!data.keys().hasAny(['photoURL']) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShelfItem(data, userId, bookId) {
+      return data.keys().hasAll(['userId', 'bookId', 'status', 'progressPercent', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'bookId', 'status', 'note', 'progressPercent', 'dueDate', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.bookId)
+        && data.bookId == bookId
+        && data.status is string
+        && data.status in ['saved', 'borrowed', 'finished']
+        && data.progressPercent is number
+        && data.progressPercent >= 0
+        && data.progressPercent <= 100
+        && (!data.keys().hasAny(['note']) || (data.note is string && data.note.size() <= 2000))
+        && (!data.keys().hasAny(['dueDate']) || (data.dueDate is string && data.dueDate.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLibrarianThread(data, userId) {
+      return data.keys().hasAll(['userId', 'title', 'messageCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'title', 'preview', 'messageCount', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 160
+        && (!data.keys().hasAny(['preview']) || (data.preview is string && data.preview.size() <= 300))
+        && data.messageCount is int
+        && data.messageCount >= 0
+        && data.messageCount <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLibrarianMessage(data, userId, threadId) {
+      return data.keys().hasAll(['userId', 'threadId', 'role', 'content', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'threadId', 'role', 'content', 'recommendedBookIds', 'createdAt'])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.threadId)
+        && data.threadId == threadId
+        && data.role is string
+        && data.role in ['user', 'librarian']
+        && data.content is string
+        && data.content.size() >= 1
+        && data.content.size() <= 8000
+        && (!data.keys().hasAny(['recommendedBookIds']) || (
+          data.recommendedBookIds is list
+          && data.recommendedBookIds.size() <= 6
+          && (data.recommendedBookIds.size() == 0 || (data.recommendedBookIds[0] is string && data.recommendedBookIds[0].size() <= 128))
+        ))
+        && data.createdAt is timestamp;
+    }
+
+    // Patron Profile
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerifiedOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidPatronProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidPatronProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']);
+      allow delete: if isValidId(userId) && isVerifiedOwner(userId);
+
+      // Patron Personal Reading Shelf
+      match /shelfItems/{bookId} {
+        allow get: if isValidId(userId) && isValidId(bookId) && isVerifiedOwner(userId);
+        allow list: if isValidId(userId)
+          && isVerifiedOwner(userId)
+          && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(bookId)
+          && isVerifiedOwner(userId)
+          && isValidShelfItem(incoming(), userId, bookId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(bookId)
+          && isVerifiedOwner(userId)
+          && isValidShelfItem(incoming(), userId, bookId)
+          && incoming().userId == existing().userId
+          && incoming().bookId == existing().bookId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'dueDate', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['note', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['progressPercent', 'status', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'progressPercent', 'dueDate', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(bookId) && isVerifiedOwner(userId);
+      }
+
+      // Patron AI Librarian Threads
+      match /librarianThreads/{threadId} {
+        allow get: if isValidId(userId) && isValidId(threadId) && isVerifiedOwner(userId);
+        allow list: if isValidId(userId)
+          && isVerifiedOwner(userId)
+          && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(threadId)
+          && isVerifiedOwner(userId)
+          && isValidLibrarianThread(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(threadId)
+          && isVerifiedOwner(userId)
+          && isValidLibrarianThread(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'preview', 'messageCount', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(threadId) && isVerifiedOwner(userId);
+
+        // Messages within Thread (Master Gate verifies parent thread exists)
+        match /messages/{messageId} {
+          allow get: if isValidId(userId)
+            && isValidId(threadId)
+            && isValidId(messageId)
+            && isVerifiedOwner(userId)
+            && get(/databases/$(database)/documents/users/$(userId)/librarianThreads/$(threadId)).data.userId == request.auth.uid;
+          allow list: if isValidId(userId)
+            && isValidId(threadId)
+            && isVerifiedOwner(userId)
+            && existing().userId == request.auth.uid
+            && get(/databases/$(database)/documents/users/$(userId)/librarianThreads/$(threadId)).data.userId == request.auth.uid;
+          allow create: if isValidId(userId)
+            && isValidId(threadId)
+            && isValidId(messageId)
+            && isVerifiedOwner(userId)
+            && isValidLibrarianMessage(incoming(), userId, threadId)
+            && incoming().createdAt == request.time
+            && get(/databases/$(database)/documents/users/$(userId)/librarianThreads/$(threadId)).data.userId == request.auth.uid;
+          allow update: if false;
+          allow delete: if isValidId(userId)
+            && isValidId(threadId)
+            && isValidId(messageId)
+            && isVerifiedOwner(userId);
+        }
+      }
+    }
+  }
+}

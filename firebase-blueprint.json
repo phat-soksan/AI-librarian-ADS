@@ -1,0 +1,166 @@
+{
+  "entities": {
+    "PatronProfile": {
+      "title": "PatronProfile",
+      "description": "Private library patron profile anchored to authenticated Firebase UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "ShelfItem": {
+      "title": "ShelfItem",
+      "description": "A catalog book saved, borrowed, or completed on a patron's personal reading shelf.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["saved", "borrowed", "finished"]
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "progressPercent": {
+          "type": "number"
+        },
+        "dueDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "bookId", "status", "progressPercent", "createdAt", "updatedAt"]
+    },
+    "LibrarianThread": {
+      "title": "LibrarianThread",
+      "description": "Metadata for an AI librarian consultation thread owned by a patron.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "preview": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "messageCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "title", "messageCount", "createdAt", "updatedAt"]
+    },
+    "LibrarianMessage": {
+      "title": "LibrarianMessage",
+      "description": "Individual message turn inside a patron's AI librarian consultation thread.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "threadId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "librarian"]
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "recommendedBookIds": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "threadId", "role", "content", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/PatronProfile" },
+      "description": "Owner-only patron profile document."
+    },
+    "/users/{userId}/shelfItems/{bookId}": {
+      "schema": { "$ref": "#/entities/ShelfItem" },
+      "description": "Books saved, borrowed, or completed by the patron."
+    },
+    "/users/{userId}/librarianThreads/{threadId}": {
+      "schema": { "$ref": "#/entities/LibrarianThread" },
+      "description": "Saved AI librarian consultation threads for the patron."
+    },
+    "/users/{userId}/librarianThreads/{threadId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/LibrarianMessage" },
+      "description": "Messages belonging to a patron's AI librarian consultation thread."
+    }
+  }
+}
