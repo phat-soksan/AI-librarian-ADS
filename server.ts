@@ -15,6 +15,7 @@ import {
   getBookById,
   searchCatalogBooks,
 } from './src/data/catalog.ts';
+import { searchExternalBooks } from './src/lib/externalBookSearch.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -87,16 +88,32 @@ const getBookDossierTool: FunctionDeclaration = {
   },
 };
 
+const searchExternalBooksTool: FunctionDeclaration = {
+  name: 'searchExternalBooks',
+  description:
+    'Search external library archives (Open Library and Google Books) when no matching book is available in the local Athenaeum catalog.',
+  parameters: {
+    type: Type.OBJECT,
+    properties: {
+      query: {
+        type: Type.STRING,
+        description: 'Book title, author, ISBN, or subject to search externally.',
+      },
+    },
+    required: ['query'],
+  },
+};
+
 const catalogDirectorySummary = LIBRARY_CATALOG.map(
   (b) =>
     `- [${b.id}] "${b.title}" by ${b.author} (${b.year}) | Collection: ${b.collection} | Call No: ${b.callNumber} | Status: ${b.availability}`
 ).join('\n');
 
-function executeLibrarianTool(
+async function executeLibrarianTool(
   name: string,
   args: Record<string, unknown>,
   collectedBookIds: Set<string>
-): Record<string, unknown> {
+): Promise<Record<string, unknown>> {
   if (name === 'searchLibraryCatalog') {
     const query = typeof args.query === 'string' ? args.query : '';
     const collection =
@@ -169,6 +186,29 @@ function executeLibrarianTool(
     };
   }
 
+  if (name === 'searchExternalBooks') {
+    const query = typeof args.query === 'string' ? args.query.trim() : '';
+    if (!query) {
+      return { count: 0, books: [], message: 'Empty query.' };
+    }
+    const { books, errors } = await searchExternalBooks(query, 5);
+    return {
+      count: books.length,
+      books: books.map((b) => ({
+        title: b.title,
+        author: b.author,
+        year: b.year,
+        source: b.source,
+        externalUrl: b.externalUrl,
+        publisher: b.publisher,
+        pages: b.pages,
+        subjects: b.subjects,
+        readableOnline: b.readableOnline,
+      })),
+      errors,
+    };
+  }
+
   return { error: `Unknown tool: ${name}` };
 }
 
@@ -205,6 +245,69 @@ function extractOptionsAndCleanReply(rawText: string): {
 
 app.get('/api/catalog', (_req, res) => {
   res.json({ books: LIBRARY_CATALOG });
+});
+
+app.get('/api/books/:id/fulltext', (req, res) => {
+  const bookId = req.params.id;
+  if (!/^[a-z0-9-]+$/.test(bookId)) {
+    res.status(400).json({ error: 'Invalid book ID.' });
+    return;
+  }
+  const filePath = path.resolve(__dirname, 'src', 'assets', 'fulltext', `${bookId}.txt`);
+  if (!fs.existsSync(filePath)) {
+    res.status(404).json({ error: 'Full text is not available for this volume.' });
+    return;
+  }
+  const raw = fs.readFileSync(filePath, 'utf8');
+  const paragraphs = raw
+    .split(/\n\s*\n+/)
+    .map((p) => p.replace(/\s+/g, ' ').trim())
+    .filter((p) => p.length > 0);
+
+  const pageSize = Math.min(Math.max(Number(req.query.pageSize) || 18, 5), 50);
+  const totalPages = Math.max(1, Math.ceil(paragraphs.length / pageSize));
+  const page = Math.min(Math.max(Number(req.query.page) || 1, 1), totalPages);
+  const start = (page - 1) * pageSize;
+
+  res.json({
+    bookId,
+    page,
+    totalPages,
+    totalParagraphs: paragraphs.length,
+    paragraphs: paragraphs.slice(start, start + pageSize),
+  });
+});
+
+app.get('/api/external-books', async (req, res) => {
+  const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  if (!query) {
+    res.status(400).json({ error: 'Query parameter "q" is required.' });
+    return;
+  }
+
+  const rawLimit = Number(req.query.limit);
+  const limit =
+    Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 12) : 9;
+
+  try {
+    const { books, errors } = await searchExternalBooks(query, limit);
+    if (books.length === 0 && errors.length > 0) {
+      res.status(502).json({
+        error: 'External book archives are temporarily unreachable.',
+        details: errors,
+      });
+      return;
+    }
+    res.json({ query, books });
+  } catch (err: unknown) {
+    console.error('External book search error:', err);
+    res.status(500).json({
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Failed to search external book sources.',
+    });
+  }
 });
 
 app.post('/api/librarian/chat', async (req, res) => {
@@ -266,7 +369,8 @@ app.post('/api/librarian/chat', async (req, res) => {
     '2. Over 1–3 conversational turns, progressively narrow their preferences. If they have answered one question (e.g., "Fiction"), ask one brief follow-up on mood, setting, or pacing before committing—or float 1 tentative direction while asking a refining question.',
     '3. Once you have enough signal—or if the patron already gave specific preferences (e.g., "fast-paced sci-fi like The Martian" or "a locked-room mystery")—call searchLibraryCatalog and/or getBookDossier to verify holdings, then present 2–3 tailored recommendations.',
     '4. For each recommended book, mention its exact title and call number naturally in prose, and explain *why* it fits the patron’s stated mood, pacing, and taste. Close with a gentle invitation to refine further (e.g., asking if they want something lighter, darker, shorter, or in another era).',
-    '5. Only cite titles, call numbers, years, or details that exist in the Athenaeum catalog when referring to library holdings. Keep responses focused (around 100–220 words).',
+    '5. Only cite titles, call numbers, years, or details that exist in the Athenaeum catalog when referring to local library holdings. Keep responses focused (around 100–220 words).',
+    '6. If searchLibraryCatalog returns no matching books (or the patron asks for a specific title/author not in the Athenaeum catalog), call searchExternalBooks to look up real volumes from Open Library or Google Books. Clearly state that those results are from external archives rather than the Athenaeum local stacks, and include their author, year, and source.',
     '',
     'RESPONSE OPTIONS FOR THE PATRON:',
     'At the very end of every reply, on a new line, include 3 to 5 short, natural quick-reply options that directly answer the question(s) you just asked (or offer logical next steps if you just recommended books).',
@@ -302,7 +406,13 @@ app.post('/api/librarian/chat', async (req, res) => {
 
   const collectedBookIds = new Set<string>();
   const tools = [
-    { functionDeclarations: [searchLibraryCatalogTool, getBookDossierTool] },
+    {
+      functionDeclarations: [
+        searchLibraryCatalogTool,
+        getBookDossierTool,
+        searchExternalBooksTool,
+      ],
+    },
   ];
 
   try {
@@ -328,20 +438,22 @@ app.post('/api/librarian/chat', async (req, res) => {
         contents.push(previousContent);
       }
 
-      const functionResponseParts = response.functionCalls.map((call) => {
-        const result = executeLibrarianTool(
-          call.name ?? '',
-          (call.args as Record<string, unknown>) ?? {},
-          collectedBookIds
-        );
-        return {
-          functionResponse: {
-            id: call.id,
-            name: call.name ?? '',
-            response: result,
-          },
-        };
-      });
+      const functionResponseParts = await Promise.all(
+        response.functionCalls.map(async (call) => {
+          const result = await executeLibrarianTool(
+            call.name ?? '',
+            (call.args as Record<string, unknown>) ?? {},
+            collectedBookIds
+          );
+          return {
+            functionResponse: {
+              id: call.id,
+              name: call.name ?? '',
+              response: result,
+            },
+          };
+        })
+      );
 
       contents.push({
         role: 'user',

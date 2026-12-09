@@ -47,6 +47,7 @@ export interface LibraryBook {
   totalCopies: number;
   coverImage?: string;
   openLibraryUrl?: string;
+  hasFullText?: boolean;
   coverPalette: {
     bg: string;
     ink: string;
@@ -98,6 +99,7 @@ export const LIBRARY_CATALOG: LibraryBook[] = [
     availability: 'Available',
     copiesAvailable: 4,
     totalCopies: 5,
+    hasFullText: true,
     coverImage: '/src/assets/covers/pride-and-prejudice.jpg',
     openLibraryUrl: 'https://openlibrary.org/works/OL66554W',
     coverPalette: { bg: '#2F4858', ink: '#F7F4EE', accent: '#D4A373' },
@@ -133,6 +135,7 @@ export const LIBRARY_CATALOG: LibraryBook[] = [
     availability: 'Available',
     copiesAvailable: 3,
     totalCopies: 4,
+    hasFullText: true,
     coverImage: '/src/assets/covers/the-great-gatsby.jpg',
     openLibraryUrl: 'https://openlibrary.org/works/OL468431W',
     coverPalette: { bg: '#16283B', ink: '#F5EFE6', accent: '#E0BA73' },
@@ -551,6 +554,7 @@ export const LIBRARY_CATALOG: LibraryBook[] = [
     availability: 'Available',
     copiesAvailable: 3,
     totalCopies: 4,
+    hasFullText: true,
     coverImage: '/src/assets/covers/hound-of-the-baskervilles.jpg',
     openLibraryUrl: 'https://openlibrary.org/works/OL262454W',
     coverPalette: { bg: '#222E27', ink: '#F4F1EA', accent: '#C8A35A' },
@@ -933,6 +937,7 @@ export const LIBRARY_CATALOG: LibraryBook[] = [
     availability: 'Available',
     copiesAvailable: 5,
     totalCopies: 6,
+    hasFullText: true,
     coverImage: '/src/assets/covers/meditations.jpg',
     openLibraryUrl: 'https://openlibrary.org/works/OL1317211W',
     coverPalette: { bg: '#2D2A26', ink: '#F5F1E8', accent: '#C6A15B' },
@@ -1036,6 +1041,7 @@ export const LIBRARY_CATALOG: LibraryBook[] = [
     availability: 'Digital Edition',
     copiesAvailable: 4,
     totalCopies: 4,
+    hasFullText: true,
     coverImage: '/src/assets/covers/the-art-of-war.jpg',
     openLibraryUrl: 'https://openlibrary.org/works/OL244537W',
     coverPalette: { bg: '#3B231E', ink: '#F7F1E5', accent: '#D4A359' },
@@ -1350,6 +1356,7 @@ export const LIBRARY_CATALOG: LibraryBook[] = [
     availability: 'Available',
     copiesAvailable: 3,
     totalCopies: 4,
+    hasFullText: true,
     coverImage: '/src/assets/covers/the-odyssey.jpg',
     openLibraryUrl: 'https://openlibrary.org/works/OL26446888W',
     coverPalette: { bg: '#16384A', ink: '#F5F9FA', accent: '#E0BA73' },

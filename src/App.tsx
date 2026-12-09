@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   ArrowRight,
   Bookmark,
+  BookOpen,
   Check,
   MessageSquare,
   Search,
@@ -19,9 +20,12 @@ import {
 import { useLibraryPersistence } from './hooks/useLibraryPersistence';
 import { BookCover } from './components/BookCover';
 import { BookDetailModal } from './components/BookDetailModal';
+import { ExternalBookModal } from './components/ExternalBookModal';
+import { ExternalBooksSection } from './components/ExternalBooksSection';
 import { LibrarianDrawer } from './components/LibrarianDrawer';
 import { MyShelfView } from './components/MyShelfView';
 import { ReadingRoomView } from './components/ReadingRoomView';
+import type { ExternalBook } from './lib/externalBookSearch';
 
 type ActiveSection = 'catalog' | 'collections' | 'reading-room' | 'shelf';
 type SortOption = 'featured' | 'title-asc' | 'year-asc' | 'year-desc';
@@ -72,11 +76,13 @@ export default function App() {
     'All' | CollectionName
   >('All');
   const [selectedAvailability, setSelectedAvailability] = useState<
-    'All' | AvailabilityStatus
+    'All' | 'Readable' | AvailabilityStatus
   >('All');
   const [sortBy, setSortBy] = useState<SortOption>('featured');
 
   const [inspectedBook, setInspectedBook] = useState<LibraryBook | null>(null);
+  const [inspectedExternalBook, setInspectedExternalBook] =
+    useState<ExternalBook | null>(null);
   const [readingRoomBook, setReadingRoomBook] = useState<LibraryBook>(
     LIBRARY_CATALOG[0]
   );
@@ -96,7 +102,9 @@ export default function App() {
       ) {
         return false;
       }
-      if (
+      if (selectedAvailability === 'Readable') {
+        if (!book.hasFullText) return false;
+      } else if (
         selectedAvailability !== 'All' &&
         book.availability !== selectedAvailability
       ) {
@@ -477,12 +485,13 @@ export default function App() {
                     value={selectedAvailability}
                     onChange={(e) =>
                       setSelectedAvailability(
-                        e.target.value as 'All' | AvailabilityStatus
+                        e.target.value as 'All' | 'Readable' | AvailabilityStatus
                       )
                     }
                     className="bg-white border border-stone-300 px-3 py-2 text-xs text-stone-800 focus:outline-none focus:border-[#1B3B6F]"
                   >
                     <option value="All">All Availability</option>
+                    <option value="Readable">Available to Read (Full Text)</option>
                     <option value="Available">Available</option>
                     <option value="Digital Edition">Digital Edition</option>
                     <option value="Reading Room Only">Reading Room Only</option>
@@ -551,41 +560,16 @@ export default function App() {
 
               {/* Catalog Grid */}
               {filteredBooks.length === 0 ? (
-                <div className="bg-white border border-stone-200 p-12 text-center space-y-4">
-                  <h3 className="font-serif text-2xl font-semibold text-stone-900">
-                    No matching volumes found
-                  </h3>
-                  <p className="text-sm text-stone-600 max-w-md mx-auto">
-                    Try clearing your search terms, or ask Clara Vance to
-                    recommend related holdings across other collections.
-                  </p>
-                  <div className="flex items-center justify-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSearchQuery('');
-                        setSelectedCollection('All');
-                        setSelectedAvailability('All');
-                      }}
-                      className="px-4 py-2 text-xs font-medium border border-stone-300 text-stone-800 hover:bg-stone-100 whitespace-nowrap"
-                    >
-                      Show All Volumes
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        openLibrarianWithPrompt(
-                          searchQuery
-                            ? `I searched the catalog for "${searchQuery}" and found no direct matches. Which Athenaeum volumes come closest?`
-                            : undefined
-                        )
-                      }
-                      className="px-4 py-2 text-xs font-medium bg-[#1B3B6F] text-white hover:bg-[#152E58] whitespace-nowrap"
-                    >
-                      Ask Librarian Instead
-                    </button>
-                  </div>
-                </div>
+                <ExternalBooksSection
+                  searchQuery={searchQuery}
+                  onResetFilters={() => {
+                    setSearchQuery('');
+                    setSelectedCollection('All');
+                    setSelectedAvailability('All');
+                  }}
+                  onAskLibrarian={openLibrarianWithPrompt}
+                  onInspectExternalBook={setInspectedExternalBook}
+                />
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
                   {filteredBooks.map((book) => {
@@ -639,9 +623,16 @@ export default function App() {
                         </div>
 
                         <div className="px-6 py-3.5 border-t border-stone-200/80 flex items-center justify-between gap-4 text-xs">
-                          <span className="text-stone-500">
-                            {book.availability}
-                          </span>
+                          {book.hasFullText ? (
+                            <span className="inline-flex items-center gap-1.5 font-medium text-[#1C4532]">
+                              <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                              <span>Available to Read</span>
+                            </span>
+                          ) : (
+                            <span className="text-stone-500">
+                              {book.availability}
+                            </span>
+                          )}
 
                           <div className="flex items-center gap-3 shrink-0">
                             <button
@@ -867,6 +858,18 @@ export default function App() {
         onRemoveShelf={removeShelfEntry}
         onAskLibrarian={handleAskAboutBook}
         onOpenReadingRoom={handleOpenReadingRoom}
+      />
+
+      {/* External Book Modal */}
+      <ExternalBookModal
+        book={inspectedExternalBook}
+        onClose={() => setInspectedExternalBook(null)}
+        onAskLibrarian={(book) => {
+          setInspectedExternalBook(null);
+          openLibrarianWithPrompt(
+            `I found "${book.title}" by ${book.author} in ${book.source} because it isn't in the Athenaeum stacks. Can you tell me about it or suggest similar volumes in the Athenaeum catalog?`
+          );
+        }}
       />
 
       {/* AI Librarian Drawer */}

@@ -88,6 +88,14 @@ export function BookDetailModal({
             <span>{book.callNumber}</span>
             <span aria-hidden="true">·</span>
             <span className="truncate">{book.collection}</span>
+            {book.hasFullText && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-sans font-medium text-[#1C4532] shrink-0">
+                  Available to Read
+                </span>
+              </>
+            )}
           </div>
           <button
             type="button"
@@ -177,7 +185,9 @@ export function BookDetailModal({
                 onClick={() => onOpenReadingRoom(book)}
                 className="w-full px-4 py-2.5 text-sm font-medium border border-stone-300 text-stone-800 hover:bg-stone-100 transition-colors whitespace-nowrap"
               >
-                Open in Reading Room
+                {book.hasFullText
+                  ? 'Read Full Text in Reading Room'
+                  : 'Open in Reading Room'}
               </button>
 
               <button
