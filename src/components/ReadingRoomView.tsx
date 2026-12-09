@@ -603,7 +603,9 @@ export function ReadingRoomView({
           <aside className="lg:col-span-4 space-y-6">
             <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-6 space-y-5">
               <div className="flex items-start gap-4">
-                <BookCover book={activeBook} size="sm" />
+                <div className="w-20 shrink-0">
+                  <BookCover book={activeBook} size="sm" />
+                </div>
                 <div className="space-y-1 min-w-0">
                   <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400">
                     {activeBook.collection}

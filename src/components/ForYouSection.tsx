@@ -9,6 +9,19 @@ interface ForYouSectionProps {
   onOpenReadingRoom: (book: LibraryBook) => void;
 }
 
+function renderInlineItalics(text: string) {
+  const parts = text.split(/(\*[^*]+\*)/g);
+  return parts.map((part, idx) =>
+    part.startsWith('*') && part.endsWith('*') && part.length > 2 ? (
+      <em key={idx} className="italic">
+        {part.slice(1, -1)}
+      </em>
+    ) : (
+      part
+    )
+  );
+}
+
 export function ForYouSection({
   shelves,
   onInspectBook,
@@ -55,19 +68,19 @@ export function ForYouSection({
                 return (
                   <div
                     key={`${shelf.id}-${pick.id}`}
-                    className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-4 flex flex-col justify-between gap-4 hover:border-stone-400 dark:hover:border-stone-600 transition-colors"
+                    className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-4 flex flex-col justify-between gap-4 overflow-hidden hover:border-stone-400 dark:hover:border-stone-600 transition-colors"
                   >
                     <div className="flex gap-3.5 items-start">
                       {localBook ? (
                         <button
                           type="button"
                           onClick={() => onInspectBook(localBook)}
-                          className="shrink-0 text-left"
+                          className="w-20 shrink-0 group text-left"
                         >
                           <BookCover book={localBook} size="sm" />
                         </button>
                       ) : (
-                        <div className="w-16 h-24 shrink-0 bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex flex-col items-center justify-center p-2 text-center">
+                        <div className="w-20 aspect-[3/4] shrink-0 bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex flex-col items-center justify-center p-2 text-center">
                           <Compass className="w-4 h-4 text-[#8A5A2B] dark:text-[#D4A373] mb-1" />
                           <span className="text-[9px] uppercase tracking-wider text-stone-500 dark:text-stone-400">
                             External
@@ -77,7 +90,7 @@ export function ForYouSection({
 
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex items-center gap-1.5">
-                          <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">
+                          <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 whitespace-nowrap bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">
                             {pick.external ? 'External' : 'In Library'}
                           </span>
                         </div>
@@ -91,7 +104,8 @@ export function ForYouSection({
                     </div>
 
                     <p className="text-xs text-stone-600 dark:text-stone-300 leading-relaxed line-clamp-3">
-                      {pick.reason}.
+                      {renderInlineItalics(pick.reason)}
+                      {pick.reason.trim().endsWith('.') ? '' : '.'}
                     </p>
 
                     {localBook ? (
