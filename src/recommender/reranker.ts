@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { MODEL_ID } from './embeddings';
 import { sparseCosine, tagVector } from './tasteProfile';
 import type { Candidate, Doc } from './types';
 import { FEATURE_NAMES } from './types';
@@ -13,6 +14,7 @@ export interface RerankerModel {
   weights: number[];
   bias: number;
   trainedAt?: string;
+  embeddingModel?: string;
   metrics?: Record<string, number>;
   trainingSamples?: { synthetic: number; online: number };
 }
@@ -53,6 +55,13 @@ export function loadReranker(force = false): RerankerModel {
     if (fs.existsSync(RERANKER_FILE)) {
       const m = JSON.parse(fs.readFileSync(RERANKER_FILE, 'utf8')) as RerankerModel;
       if (m.weights.length === FEATURE_NAMES.length) {
+        if (m.embeddingModel && m.embeddingModel !== MODEL_ID) {
+          console.warn(
+            `[recommender] reranker.json was trained for ${m.embeddingModel}, expected ${MODEL_ID}. Falling back to DEFAULT_RERANKER.`
+          );
+          cached = DEFAULT_RERANKER;
+          return cached;
+        }
         cached = m;
         return m;
       }

@@ -50,13 +50,6 @@ export function computeFeatures(doc: Doc, ctx: FeatureContext): { vec: number[];
   const hay = [...doc.moods, ...doc.themes, ...doc.subjects].join(' ').toLowerCase();
   f.moodMatch = p.moodTerms.length ? p.moodTerms.filter((m) => hay.includes(m)).length / p.moodTerms.length : 0;
 
-  f.pacingMatch = p.filters.pacing ? (doc.pacing === p.filters.pacing ? 1 : -1) : 0;
-
-  if ((p.filters.maxMinutes || p.shorter) && doc.minutes !== undefined) {
-    const cap = p.filters.maxMinutes ?? 600;
-    f.shortness = 1 - Math.min(1, doc.minutes / cap);
-  } else f.shortness = 0;
-
   f.popularity = doc.popularity;
   f.alreadyEngaged = ctx.profile && (ctx.profile.engagedIds.has(doc.id) || ctx.profile.finishedIds.has(doc.id)) ? 1 : 0;
 
@@ -71,6 +64,32 @@ export function computeFeatures(doc: Doc, ctx: FeatureContext): { vec: number[];
     });
     f.seedSimilarity = sim;
   } else f.seedSimilarity = 0;
+
+  // Gate positive pacing/length boosts behind a minimum mood/genre/semantic fit
+  // so short books in unrelated genres do not outrank genuine mood matches.
+  const hasMoodOrGenreReq =
+    p.moodTerms.length > 0 || (p.filters.collections?.length ?? 0) > 0 || ctx.seedDocs.length > 0;
+  const genreMatch = p.filters.collections?.includes(doc.collection) ? 1 : 0;
+  const relevanceGate =
+    !hasMoodOrGenreReq ||
+    f.moodMatch > 0 ||
+    genreMatch > 0 ||
+    f.seedSimilarity >= 0.35 ||
+    f.dense >= 0.45 ||
+    f.denseVibe >= 0.45;
+
+  f.pacingMatch = p.filters.pacing
+    ? doc.pacing === p.filters.pacing
+      ? relevanceGate
+        ? 1
+        : 0
+      : -1
+    : 0;
+
+  if ((p.filters.maxMinutes || p.shorter) && doc.minutes !== undefined && relevanceGate) {
+    const cap = p.filters.maxMinutes ?? 600;
+    f.shortness = 1 - Math.min(1, doc.minutes / cap);
+  } else f.shortness = 0;
 
   f.authorMatch = p.authorIds.includes(doc.id) ? 1 : 0;
   f.titleMatch = p.lookupIds.includes(doc.id) ? 1 : 0;

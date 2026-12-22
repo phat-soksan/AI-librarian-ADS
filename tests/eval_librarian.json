@@ -1,0 +1,3563 @@
+{
+  "schema_version": 1,
+  "test_cases": [
+    {
+      "id": "tc_01",
+      "scenario": "Reading Slump",
+      "prompt": "I'm in a massive reading slump and need something fast-paced and suspenseful that I can finish quickly.",
+      "gold_standard": {
+        "must_do": [
+          "Return at least 1 local book recommendation",
+          "Enforce reading time <= 240 minutes on all local picks",
+          "Include Call No. or reading duration in the response",
+          "Explain why each pick fits the request"
+        ],
+        "must_avoid": [
+          "Recommending books over 240 minutes",
+          "Repeating the same book twice in the same response",
+          "Falling back to a 5-step wizard question when 2+ signals are present",
+          "Leaking poetry or unrelated historical memoirs into a gripping slump query",
+          "Awkward grammar like ', and with ... pacing'"
+        ],
+        "reference_titles": [
+          "The Time Machine",
+          "The Strange Case of Dr. Jekyll and Mr. Hyde",
+          "The War of the Worlds"
+        ]
+      },
+      "history": [
+        {
+          "version": "v0_baseline",
+          "timestamp": "2026-12-16T02:43:01.242Z",
+          "change_summary": "Initial baseline snapshot of current local-hybrid librarian recommender.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Strange Case of Dr Jekyll and Mr Hyde** (Robert Louis Stevenson, 1886 · Call No. PN 1161 · about 1h 51m read): It delivers the suspenseful mood you asked for, and its pacing is fast-paced, as you wanted, and it is a quick read of about 1h 51m. *Preview: \"No doubt the feat was easy to Mr. Utterson; for he was undemonstrative at the best, and even his friendship seemed to be founded in a similar catholicity of good-nature. It is the mark of a modest man to accept his…\"*\n- **The Island of Doctor Moreau** (H. G. Wells, 1896 · Call No. PS 1070 · about 3h 9m read): It delivers the suspenseful mood you asked for, and its pacing is fast-paced, as you wanted. *Preview: \"On February the First 1887, the _Lady Vain_ was lost by collision with a derelict when about the latitude 1° S. and longitude 107° W.\"*\n- **Narrative of the Life of Frederick Douglass** (Frederick Douglass, 1845 · Call No. CT 1266 · about 2h 57m read): Its pacing is fast-paced, as you wanted. *Preview: \"Note from the original file: This electronic book is being released at this time to honor the birthday of Martin Luther King Jr. [Born January 15, 1929] [Officially celebrated January 20, 1992]\"*\n\nIf you would like to go beyond our shelves, these external titles fit the same taste (not held in the Athenaeum):\n\n- **The Girl with the Dragon Tattoo** (Stieg Larsson, 2005): It delivers the gripping mood you asked for, and its pacing is fast-paced, as you wanted. *Preview: \"A journalist and a hacker investigate a decades-old disappearance.\"*\n- **Gone Girl** (Gillian Flynn, 2012): It delivers the tense mood you asked for, and its pacing is fast-paced, as you wanted. *Preview: \"A wife disappears and her husband becomes the prime suspect.\"*\n- **Milk and Honey** (Rupi Kaur, 2014): Its pacing is fast-paced, as you wanted. *Preview: \"Short, direct poems on pain, love, and recovery.\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "strange-case-of-dr-jekyll-and-mr-hyde",
+              "the-island-of-doctor-moreau",
+              "narrative-of-the-life-of-frederick-douglass"
+            ],
+            "externalBookIds": [
+              "the-girl-with-the-dragon-tattoo",
+              "gone-girl",
+              "milk-and-honey"
+            ],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "FAIL",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Enforce reading time <= 240 minutes on all local picks",
+                "status": "PASS",
+                "detail": "minutes=[111, 189, 177]"
+              },
+              {
+                "rule": "Include Call No. or reading duration in the response",
+                "status": "PASS",
+                "detail": "Includes Call No. / reading duration"
+              },
+              {
+                "rule": "Explain why each pick fits the request",
+                "status": "PASS",
+                "detail": "All picks include reason"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending books over 240 minutes",
+                "status": "PASS",
+                "detail": "maxMinutesFound=189"
+              },
+              {
+                "rule": "Repeating the same book twice in the same response",
+                "status": "PASS",
+                "detail": "No duplicates"
+              },
+              {
+                "rule": "Falling back to a 5-step wizard question when 2+ signals are present",
+                "status": "PASS",
+                "detail": "kind=recommendation"
+              },
+              {
+                "rule": "Leaking poetry or unrelated historical memoirs into a gripping slump query",
+                "status": "FAIL",
+                "detail": "Leaked off-genre picks: [narrative-of-the-life-of-frederick-douglass (Biography, Memoir & Psychology), milk-and-honey (Poetry, Drama & Letters)]"
+              }
+            ]
+          },
+          "pass_fail_notes": "Re-audited under v1 criteria — Failed: Leaking poetry or unrelated historical memoirs into a gripping slump query"
+        },
+        {
+          "version": "v1_threshold_and_gating",
+          "timestamp": "2026-12-16T02:46:28.682Z",
+          "change_summary": "Strip PG boilerplate previews, gate pacing/shortness behind mood/genre fit, lower LOCAL_CONFIDENCE_MIN to 0.045, and de-duplicate rationale phrasing.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Strange Case of Dr Jekyll and Mr Hyde** (Robert Louis Stevenson, 1886 · Call No. PN 1161 · about 1h 51m read): It delivers the suspenseful mood you asked for, and with fast-paced pacing, and it is a quick read of about 1h 51m. *Preview: \"No doubt the feat was easy to Mr. Utterson; for he was undemonstrative at the best, and even his friendship seemed to be founded in a similar catholicity of good-nature. It is the mark of a modest man to accept his…\"*\n- **The Island of Doctor Moreau** (H. G. Wells, 1896 · Call No. PS 1070 · about 3h 9m read): It delivers the suspenseful mood you asked for, and with fast-paced pacing. *Preview: \"On February the First 1887, the _Lady Vain_ was lost by collision with a derelict when about the latitude 1° S. and longitude 107° W.\"*\n- **The Great Gatsby** (F. Scott Fitzgerald, 1925 · Call No. PR 1007 · about 3h 30m read): Its pacing is fast-paced, as you wanted. *Preview: \"Then wear the gold hat, if that will move her; If you can bounce high, bounce for her too, Till she cry “Lover, gold-hatted, high-bouncing lover, I must have you!”\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "strange-case-of-dr-jekyll-and-mr-hyde",
+              "the-island-of-doctor-moreau",
+              "the-great-gatsby"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Enforce reading time <= 240 minutes on all local picks",
+                "status": "PASS",
+                "detail": "minutes=[111, 189, 210]"
+              },
+              {
+                "rule": "Include Call No. or reading duration in the response",
+                "status": "PASS",
+                "detail": "Includes Call No. / reading duration"
+              },
+              {
+                "rule": "Explain why each pick fits the request",
+                "status": "PASS",
+                "detail": "All picks include reason"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending books over 240 minutes",
+                "status": "PASS",
+                "detail": "maxMinutesFound=210"
+              },
+              {
+                "rule": "Repeating the same book twice in the same response",
+                "status": "PASS",
+                "detail": "No duplicates"
+              },
+              {
+                "rule": "Falling back to a 5-step wizard question when 2+ signals are present",
+                "status": "PASS",
+                "detail": "kind=recommendation"
+              },
+              {
+                "rule": "Leaking poetry or unrelated historical memoirs into a gripping slump query",
+                "status": "PASS",
+                "detail": "No poetry or memoir leaks"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 4 must_do and 4 must_avoid checks passed."
+        },
+        {
+          "version": "v2_preview_grammar_and_thresh",
+          "timestamp": "2026-12-16T02:52:03.533Z",
+          "change_summary": "Clean copyright/TOC/epigraph previews, fix reasonFor pacing and mood-sharing grammar, and lower LOCAL_CONFIDENCE_MIN to 0.032.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Strange Case of Dr Jekyll and Mr Hyde** (Robert Louis Stevenson, 1886 · Call No. PN 1161 · about 1h 51m read): It delivers the suspenseful mood you asked for, and it has fast-paced pacing, and it is a quick read of about 1h 51m. *Preview: \"No doubt the feat was easy to Mr. Utterson; for he was undemonstrative at the best, and even his friendship seemed to be founded in a similar catholicity of good-nature. It is the mark of a modest man to accept his…\"*\n- **The Island of Doctor Moreau** (H. G. Wells, 1896 · Call No. PS 1070 · about 3h 9m read): It delivers the suspenseful mood you asked for, and it has fast-paced pacing. *Preview: \"On February the First 1887, the _Lady Vain_ was lost by collision with a derelict when about the latitude 1° S. and longitude 107° W.\"*\n- **The Great Gatsby** (F. Scott Fitzgerald, 1925 · Call No. PR 1007 · about 3h 30m read): Its pacing is fast-paced, as you wanted. *Preview: \"In my younger and more vulnerable years my father gave me some advice that I’ve been turning over in my mind ever since.\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "strange-case-of-dr-jekyll-and-mr-hyde",
+              "the-island-of-doctor-moreau",
+              "the-great-gatsby"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Enforce reading time <= 240 minutes on all local picks",
+                "status": "PASS",
+                "detail": "minutes=[111, 189, 210]"
+              },
+              {
+                "rule": "Include Call No. or reading duration in the response",
+                "status": "PASS",
+                "detail": "Includes Call No. / reading duration"
+              },
+              {
+                "rule": "Explain why each pick fits the request",
+                "status": "PASS",
+                "detail": "All picks include reason"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending books over 240 minutes",
+                "status": "PASS",
+                "detail": "maxMinutesFound=210"
+              },
+              {
+                "rule": "Repeating the same book twice in the same response",
+                "status": "PASS",
+                "detail": "No duplicates"
+              },
+              {
+                "rule": "Falling back to a 5-step wizard question when 2+ signals are present",
+                "status": "PASS",
+                "detail": "kind=recommendation"
+              },
+              {
+                "rule": "Leaking poetry or unrelated historical memoirs into a gripping slump query",
+                "status": "PASS",
+                "detail": "No poetry or memoir leaks"
+              },
+              {
+                "rule": "Awkward grammar like ', and with ... pacing'",
+                "status": "PASS",
+                "detail": "Clean grammar"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 4 must_do and 5 must_avoid checks passed."
+        },
+        {
+          "version": "v3_polish_prose_and_preface",
+          "timestamp": "2026-12-16T02:52:49.912Z",
+          "change_summary": "Replace remaining Jane Eyre/Phantastes preface previews with Chapter I prose, change 'fast-paced pacing' to 'a fast pace', and use Oxford-style clause joining in reasonFor.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Strange Case of Dr Jekyll and Mr Hyde** (Robert Louis Stevenson, 1886 · Call No. PN 1161 · about 1h 51m read): It delivers the suspenseful mood you asked for, it has a fast pace and it is a quick read of about 1h 51m. *Preview: \"No doubt the feat was easy to Mr. Utterson; for he was undemonstrative at the best, and even his friendship seemed to be founded in a similar catholicity of good-nature. It is the mark of a modest man to accept his…\"*\n- **The Island of Doctor Moreau** (H. G. Wells, 1896 · Call No. PS 1070 · about 3h 9m read): It delivers the suspenseful mood you asked for and it has a fast pace. *Preview: \"On February the First 1887, the _Lady Vain_ was lost by collision with a derelict when about the latitude 1° S. and longitude 107° W.\"*\n- **The Great Gatsby** (F. Scott Fitzgerald, 1925 · Call No. PR 1007 · about 3h 30m read): It has a fast pace, as you wanted. *Preview: \"In my younger and more vulnerable years my father gave me some advice that I’ve been turning over in my mind ever since.\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "strange-case-of-dr-jekyll-and-mr-hyde",
+              "the-island-of-doctor-moreau",
+              "the-great-gatsby"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Enforce reading time <= 240 minutes on all local picks",
+                "status": "PASS",
+                "detail": "minutes=[111, 189, 210]"
+              },
+              {
+                "rule": "Include Call No. or reading duration in the response",
+                "status": "PASS",
+                "detail": "Includes Call No. / reading duration"
+              },
+              {
+                "rule": "Explain why each pick fits the request",
+                "status": "PASS",
+                "detail": "All picks include reason"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending books over 240 minutes",
+                "status": "PASS",
+                "detail": "maxMinutesFound=210"
+              },
+              {
+                "rule": "Repeating the same book twice in the same response",
+                "status": "PASS",
+                "detail": "No duplicates"
+              },
+              {
+                "rule": "Falling back to a 5-step wizard question when 2+ signals are present",
+                "status": "PASS",
+                "detail": "kind=recommendation"
+              },
+              {
+                "rule": "Leaking poetry or unrelated historical memoirs into a gripping slump query",
+                "status": "PASS",
+                "detail": "No poetry or memoir leaks"
+              },
+              {
+                "rule": "Awkward grammar like ', and with ... pacing'",
+                "status": "PASS",
+                "detail": "Clean grammar"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 4 must_do and 5 must_avoid checks passed."
+        },
+        {
+          "version": "v4_generalized_baseline",
+          "timestamp": "2026-12-16T03:24:43.917Z",
+          "change_summary": "Generalized natural-language patron prompts baseline before code changes.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Dracula** (Bram Stoker, 1897 · Call No. PN 1147 · about 11h 41m read): It delivers the suspenseful mood you asked for and it has a fast pace. *Preview: \"How these papers have been placed in sequence will be made manifest in the reading of them. All needless matters have been eliminated, so that a history almost at variance with the possibilities of later-day belief…\"*\n- **The Moonstone** (Wilkie Collins, 1868 · Call No. PN 1140 · about 14h 7m read): It delivers the suspenseful mood you asked for. *Preview: \"My object is to explain the motive which has induced me to refuse the right hand of friendship to my cousin, John Herncastle. The reserve which I have hitherto maintained in this matter has been misinterpreted by…\"*\n- **The Count of Monte Cristo** (Alexandre Dumas, 1844 · Call No. PQ 1189 · about 33h 24m read): It delivers the suspenseful mood you asked for. *Preview: \"VOLUME ONE Chapter 1. Marseilles—The Arrival Chapter 2. Father and Son Chapter 3. The Catalans Chapter 4. Conspiracy Chapter 5. The Marriage Feast Chapter 6. The Deputy Procureur du Roi Chapter 7. The Examination…\"*\n\nI loosened one request to find enough matches (pacing).",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "dracula",
+              "the-moonstone",
+              "the-count-of-monte-cristo"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "FAIL",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Enforce reading time <= 240 minutes on all local picks",
+                "status": "FAIL",
+                "detail": "minutes=[701, 847, 2004]"
+              },
+              {
+                "rule": "Include Call No. or reading duration in the response",
+                "status": "PASS",
+                "detail": "Includes Call No. / reading duration"
+              },
+              {
+                "rule": "Explain why each pick fits the request",
+                "status": "PASS",
+                "detail": "All picks include reason"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending books over 240 minutes",
+                "status": "FAIL",
+                "detail": "maxMinutesFound=2004"
+              },
+              {
+                "rule": "Repeating the same book twice in the same response",
+                "status": "PASS",
+                "detail": "No duplicates"
+              },
+              {
+                "rule": "Falling back to a 5-step wizard question when 2+ signals are present",
+                "status": "PASS",
+                "detail": "kind=recommendation"
+              },
+              {
+                "rule": "Leaking poetry or unrelated historical memoirs into a gripping slump query",
+                "status": "PASS",
+                "detail": "No poetry or memoir leaks"
+              },
+              {
+                "rule": "Awkward grammar like ', and with ... pacing'",
+                "status": "PASS",
+                "detail": "Clean grammar"
+              }
+            ]
+          },
+          "pass_fail_notes": "Failed: Enforce reading time <= 240 minutes on all local picks; Recommending books over 240 minutes"
+        },
+        {
+          "version": "v5_generalize_query_parser",
+          "timestamp": "2026-12-16T03:25:35.294Z",
+          "change_summary": "Generalize queryParser for finished-book anchors, negated verse/plays, quick-finish length, quiet mood, and newer/collection external cues, plus clean TOC previews.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Strange Case of Dr Jekyll and Mr Hyde** (Robert Louis Stevenson, 1886 · Call No. PN 1161 · about 1h 51m read): It delivers the suspenseful mood you asked for, it has a fast pace and it is a quick read of about 1h 51m. *Preview: \"No doubt the feat was easy to Mr. Utterson; for he was undemonstrative at the best, and even his friendship seemed to be founded in a similar catholicity of good-nature. It is the mark of a modest man to accept his…\"*\n- **The Island of Doctor Moreau** (H. G. Wells, 1896 · Call No. PS 1070 · about 3h 9m read): It delivers the suspenseful mood you asked for and it has a fast pace. *Preview: \"On February the First 1887, the _Lady Vain_ was lost by collision with a derelict when about the latitude 1° S. and longitude 107° W.\"*\n- **The Great Gatsby** (F. Scott Fitzgerald, 1925 · Call No. PR 1007 · about 3h 30m read): It is known for its lyrical tone and themes of obsession. *Preview: \"In my younger and more vulnerable years my father gave me some advice that I’ve been turning over in my mind ever since.\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "strange-case-of-dr-jekyll-and-mr-hyde",
+              "the-island-of-doctor-moreau",
+              "the-great-gatsby"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Enforce reading time <= 240 minutes on all local picks",
+                "status": "PASS",
+                "detail": "minutes=[111, 189, 210]"
+              },
+              {
+                "rule": "Include Call No. or reading duration in the response",
+                "status": "PASS",
+                "detail": "Includes Call No. / reading duration"
+              },
+              {
+                "rule": "Explain why each pick fits the request",
+                "status": "PASS",
+                "detail": "All picks include reason"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending books over 240 minutes",
+                "status": "PASS",
+                "detail": "maxMinutesFound=210"
+              },
+              {
+                "rule": "Repeating the same book twice in the same response",
+                "status": "PASS",
+                "detail": "No duplicates"
+              },
+              {
+                "rule": "Falling back to a 5-step wizard question when 2+ signals are present",
+                "status": "PASS",
+                "detail": "kind=recommendation"
+              },
+              {
+                "rule": "Leaking poetry or unrelated historical memoirs into a gripping slump query",
+                "status": "PASS",
+                "detail": "No poetry or memoir leaks"
+              },
+              {
+                "rule": "Awkward grammar like ', and with ... pacing'",
+                "status": "PASS",
+                "detail": "Clean grammar"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 4 must_do and 5 must_avoid checks passed."
+        },
+        {
+          "version": "v6_contemplative_story_pool",
+          "timestamp": "2026-12-16T03:26:02.248Z",
+          "change_summary": "Avoid hard-locking fiction=true on casual 'story' so quiet/reflective queries keep the contemplative pool without relaxing into dark horror.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Strange Case of Dr Jekyll and Mr Hyde** (Robert Louis Stevenson, 1886 · Call No. PN 1161 · about 1h 51m read): It delivers the suspenseful mood you asked for, it has a fast pace and it is a quick read of about 1h 51m. *Preview: \"No doubt the feat was easy to Mr. Utterson; for he was undemonstrative at the best, and even his friendship seemed to be founded in a similar catholicity of good-nature. It is the mark of a modest man to accept his…\"*\n- **The Island of Doctor Moreau** (H. G. Wells, 1896 · Call No. PS 1070 · about 3h 9m read): It delivers the suspenseful mood you asked for and it has a fast pace. *Preview: \"On February the First 1887, the _Lady Vain_ was lost by collision with a derelict when about the latitude 1° S. and longitude 107° W.\"*\n- **The Great Gatsby** (F. Scott Fitzgerald, 1925 · Call No. PR 1007 · about 3h 30m read): It is known for its lyrical tone and themes of obsession. *Preview: \"In my younger and more vulnerable years my father gave me some advice that I’ve been turning over in my mind ever since.\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "strange-case-of-dr-jekyll-and-mr-hyde",
+              "the-island-of-doctor-moreau",
+              "the-great-gatsby"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Enforce reading time <= 240 minutes on all local picks",
+                "status": "PASS",
+                "detail": "minutes=[111, 189, 210]"
+              },
+              {
+                "rule": "Include Call No. or reading duration in the response",
+                "status": "PASS",
+                "detail": "Includes Call No. / reading duration"
+              },
+              {
+                "rule": "Explain why each pick fits the request",
+                "status": "PASS",
+                "detail": "All picks include reason"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending books over 240 minutes",
+                "status": "PASS",
+                "detail": "maxMinutesFound=210"
+              },
+              {
+                "rule": "Repeating the same book twice in the same response",
+                "status": "PASS",
+                "detail": "No duplicates"
+              },
+              {
+                "rule": "Falling back to a 5-step wizard question when 2+ signals are present",
+                "status": "PASS",
+                "detail": "kind=recommendation"
+              },
+              {
+                "rule": "Leaking poetry or unrelated historical memoirs into a gripping slump query",
+                "status": "PASS",
+                "detail": "No poetry or memoir leaks"
+              },
+              {
+                "rule": "Awkward grammar like ', and with ... pacing'",
+                "status": "PASS",
+                "detail": "Clean grammar"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 4 must_do and 5 must_avoid checks passed."
+        },
+        {
+          "version": "v7_walden_preview_and_rationale",
+          "timestamp": "2026-12-16T03:26:24.416Z",
+          "change_summary": "Replace Walden TOC preview with opening narrative prose and avoid repeating 'contemplative' in mood+pacing rationales.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Strange Case of Dr Jekyll and Mr Hyde** (Robert Louis Stevenson, 1886 · Call No. PN 1161 · about 1h 51m read): It delivers the suspenseful mood you asked for, it has a fast pace and it is a quick read of about 1h 51m. *Preview: \"No doubt the feat was easy to Mr. Utterson; for he was undemonstrative at the best, and even his friendship seemed to be founded in a similar catholicity of good-nature. It is the mark of a modest man to accept his…\"*\n- **The Island of Doctor Moreau** (H. G. Wells, 1896 · Call No. PS 1070 · about 3h 9m read): It delivers the suspenseful mood you asked for and it has a fast pace. *Preview: \"On February the First 1887, the _Lady Vain_ was lost by collision with a derelict when about the latitude 1° S. and longitude 107° W.\"*\n- **The Great Gatsby** (F. Scott Fitzgerald, 1925 · Call No. PR 1007 · about 3h 30m read): It is known for its lyrical tone and themes of obsession. *Preview: \"In my younger and more vulnerable years my father gave me some advice that I’ve been turning over in my mind ever since.\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "strange-case-of-dr-jekyll-and-mr-hyde",
+              "the-island-of-doctor-moreau",
+              "the-great-gatsby"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Enforce reading time <= 240 minutes on all local picks",
+                "status": "PASS",
+                "detail": "minutes=[111, 189, 210]"
+              },
+              {
+                "rule": "Include Call No. or reading duration in the response",
+                "status": "PASS",
+                "detail": "Includes Call No. / reading duration"
+              },
+              {
+                "rule": "Explain why each pick fits the request",
+                "status": "PASS",
+                "detail": "All picks include reason"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending books over 240 minutes",
+                "status": "PASS",
+                "detail": "maxMinutesFound=210"
+              },
+              {
+                "rule": "Repeating the same book twice in the same response",
+                "status": "PASS",
+                "detail": "No duplicates"
+              },
+              {
+                "rule": "Falling back to a 5-step wizard question when 2+ signals are present",
+                "status": "PASS",
+                "detail": "kind=recommendation"
+              },
+              {
+                "rule": "Leaking poetry or unrelated historical memoirs into a gripping slump query",
+                "status": "PASS",
+                "detail": "No poetry or memoir leaks"
+              },
+              {
+                "rule": "Awkward grammar like ', and with ... pacing'",
+                "status": "PASS",
+                "detail": "Clean grammar"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 4 must_do and 5 must_avoid checks passed."
+        },
+        {
+          "version": "v8_embeddinggemma_2",
+          "timestamp": "2026-12-22T12:44:52.235Z",
+          "change_summary": "Upgrade local embeddings from Xenova/all-MiniLM-L6-v2 (384d) to onnx-community/embeddinggemma-2-ONNX q4 (768d) with asymmetric query/doc prefixes, batching, and LRU query cache.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Strange Case of Dr Jekyll and Mr Hyde** (Robert Louis Stevenson, 1886 · Call No. PN 1161 · about 1h 51m read): It delivers the suspenseful mood you asked for, it has a fast pace and it is a quick read of about 1h 51m. *Preview: \"No doubt the feat was easy to Mr. Utterson; for he was undemonstrative at the best, and even his friendship seemed to be founded in a similar catholicity of good-nature. It is the mark of a modest man to accept his…\"*\n- **The Island of Doctor Moreau** (H. G. Wells, 1896 · Call No. PS 1070 · about 3h 9m read): It delivers the suspenseful mood you asked for and it has a fast pace. *Preview: \"On February the First 1887, the _Lady Vain_ was lost by collision with a derelict when about the latitude 1° S. and longitude 107° W.\"*\n- **The Time Machine** (H. G. Wells, 1895 · Call No. PS 1049 · about 2h 21m read): It has a fast pace, as you wanted and it is a quick read of about 2h 21m. *Preview: \"The Time Traveller (for so it will be convenient to speak of him) was expounding a recondite matter to us. His grey eyes shone and twinkled, and his usually pale face was flushed and animated. The fire burnt…\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "strange-case-of-dr-jekyll-and-mr-hyde",
+              "the-island-of-doctor-moreau",
+              "the-time-machine"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Enforce reading time <= 240 minutes on all local picks",
+                "status": "PASS",
+                "detail": "minutes=[111, 189, 141]"
+              },
+              {
+                "rule": "Include Call No. or reading duration in the response",
+                "status": "PASS",
+                "detail": "Includes Call No. / reading duration"
+              },
+              {
+                "rule": "Explain why each pick fits the request",
+                "status": "PASS",
+                "detail": "All picks include reason"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending books over 240 minutes",
+                "status": "PASS",
+                "detail": "maxMinutesFound=189"
+              },
+              {
+                "rule": "Repeating the same book twice in the same response",
+                "status": "PASS",
+                "detail": "No duplicates"
+              },
+              {
+                "rule": "Falling back to a 5-step wizard question when 2+ signals are present",
+                "status": "PASS",
+                "detail": "kind=recommendation"
+              },
+              {
+                "rule": "Leaking poetry or unrelated historical memoirs into a gripping slump query",
+                "status": "PASS",
+                "detail": "No poetry or memoir leaks"
+              },
+              {
+                "rule": "Awkward grammar like ', and with ... pacing'",
+                "status": "PASS",
+                "detail": "Clean grammar"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 4 must_do and 5 must_avoid checks passed."
+        },
+        {
+          "version": "v9_retrain_and_harden",
+          "timestamp": "2026-12-22T12:50:26.309Z",
+          "change_summary": "Retrain reranker on 768d EmbeddingGemma 2 vectors with embeddingModel guard, clean Stones of Venice/Crime and Punishment/Meditations previews, tighten boilerplate eval regex, harden embeddings.ts, polish explain.ts, and add EmbeddingGemma 2 unit tests.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **The Art of War** (Sun Tzu, 500 BC · Call No. B 1238 · about 4h read): It has a fast pace. *Preview: \"To my brother Captain Valentine Giles, R.G. in the hope that a work 2400 years old may yet contain lessons worth consideration by the soldier of today this translation is affectionately dedicated.\"*\n- **The Importance of Being Earnest** (Oscar Wilde, 1895 · Call No. PA 1329 · about 1h 30m read): It has a fast pace and it is a quick read. *Preview: \"John Worthing, J.P. Algernon Moncrieff Rev. Canon Chasuble, D.D. Merriman, Butler Lane, Manservant Lady Bracknell Hon. Gwendolen Fairfax Cecily Cardew Miss Prism, Governess\"*\n- **The Time Machine** (H. G. Wells, 1895 · Call No. PS 1049 · about 2h 21m read): It has a fast pace and it is a quick read. *Preview: \"The Time Traveller (for so it will be convenient to speak of him) was expounding a recondite matter to us. His grey eyes shone and twinkled, and his usually pale face was flushed and animated. The fire burnt…\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "the-art-of-war",
+              "the-importance-of-being-earnest",
+              "the-time-machine"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "FAIL",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Enforce reading time <= 240 minutes on all local picks",
+                "status": "PASS",
+                "detail": "minutes=[240, 90, 141]"
+              },
+              {
+                "rule": "Include Call No. or reading duration in the response",
+                "status": "PASS",
+                "detail": "Includes Call No. / reading duration"
+              },
+              {
+                "rule": "Explain why each pick fits the request",
+                "status": "PASS",
+                "detail": "All picks include reason"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending books over 240 minutes",
+                "status": "PASS",
+                "detail": "maxMinutesFound=240"
+              },
+              {
+                "rule": "Repeating the same book twice in the same response",
+                "status": "PASS",
+                "detail": "No duplicates"
+              },
+              {
+                "rule": "Falling back to a 5-step wizard question when 2+ signals are present",
+                "status": "PASS",
+                "detail": "kind=recommendation"
+              },
+              {
+                "rule": "Leaking poetry or unrelated historical memoirs into a gripping slump query",
+                "status": "FAIL",
+                "detail": "Leaked off-genre picks: [the-importance-of-being-earnest (Poetry, Drama & Letters)]"
+              },
+              {
+                "rule": "Awkward grammar like ', and with ... pacing'",
+                "status": "PASS",
+                "detail": "Clean grammar"
+              }
+            ]
+          },
+          "pass_fail_notes": "Failed: Leaking poetry or unrelated historical memoirs into a gripping slump query"
+        },
+        {
+          "version": "v10_reranker_calibrated",
+          "timestamp": "2026-12-22T12:51:29.717Z",
+          "change_summary": "Cap ratingPrior tiebreaker in trainReranker.ts (0.05-0.2) and retrain on 768d EmbeddingGemma 2 vectors (NDCG@5 0.592 -> 0.713, Hit-rate@5 0.553 -> 0.620).",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Strange Case of Dr Jekyll and Mr Hyde** (Robert Louis Stevenson, 1886 · Call No. PN 1161 · about 1h 51m read): It delivers the suspenseful mood you asked for, it has a fast pace and it is a quick read. *Preview: \"No doubt the feat was easy to Mr. Utterson; for he was undemonstrative at the best, and even his friendship seemed to be founded in a similar catholicity of good-nature. It is the mark of a modest man to accept his…\"*\n- **The Island of Doctor Moreau** (H. G. Wells, 1896 · Call No. PS 1070 · about 3h 9m read): It delivers the suspenseful mood you asked for and it has a fast pace. *Preview: \"On February the First 1887, the _Lady Vain_ was lost by collision with a derelict when about the latitude 1° S. and longitude 107° W.\"*\n- **The Time Machine** (H. G. Wells, 1895 · Call No. PS 1049 · about 2h 21m read): It has a fast pace and it is a quick read. *Preview: \"The Time Traveller (for so it will be convenient to speak of him) was expounding a recondite matter to us. His grey eyes shone and twinkled, and his usually pale face was flushed and animated. The fire burnt…\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "strange-case-of-dr-jekyll-and-mr-hyde",
+              "the-island-of-doctor-moreau",
+              "the-time-machine"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Enforce reading time <= 240 minutes on all local picks",
+                "status": "PASS",
+                "detail": "minutes=[111, 189, 141]"
+              },
+              {
+                "rule": "Include Call No. or reading duration in the response",
+                "status": "PASS",
+                "detail": "Includes Call No. / reading duration"
+              },
+              {
+                "rule": "Explain why each pick fits the request",
+                "status": "PASS",
+                "detail": "All picks include reason"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending books over 240 minutes",
+                "status": "PASS",
+                "detail": "maxMinutesFound=189"
+              },
+              {
+                "rule": "Repeating the same book twice in the same response",
+                "status": "PASS",
+                "detail": "No duplicates"
+              },
+              {
+                "rule": "Falling back to a 5-step wizard question when 2+ signals are present",
+                "status": "PASS",
+                "detail": "kind=recommendation"
+              },
+              {
+                "rule": "Leaking poetry or unrelated historical memoirs into a gripping slump query",
+                "status": "PASS",
+                "detail": "No poetry or memoir leaks"
+              },
+              {
+                "rule": "Awkward grammar like ', and with ... pacing'",
+                "status": "PASS",
+                "detail": "Clean grammar"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 4 must_do and 5 must_avoid checks passed."
+        }
+      ]
+    },
+    {
+      "id": "tc_02",
+      "scenario": "Book Hangover",
+      "prompt": "I just finished Frankenstein and nothing else hits the same. What should I read next?",
+      "gold_standard": {
+        "must_do": [
+          "Return at least 1 local book recommendation",
+          "Use Frankenstein as an anchor without recommending it",
+          "Explain the thematic or mood connection to the anchor"
+        ],
+        "must_avoid": [
+          "Recommending Frankenstein itself",
+          "Returning an empty recommendation list",
+          "Recommending unrelated upbeat/cozy books",
+          "Triggering external fallbacks when strong local matches exist",
+          "Front-matter or copyright notices in previews"
+        ],
+        "reference_titles": [
+          "The Picture of Dorian Gray",
+          "Dracula",
+          "Wuthering Heights",
+          "The Island of Doctor Moreau"
+        ]
+      },
+      "history": [
+        {
+          "version": "v0_baseline",
+          "timestamp": "2026-12-16T02:43:01.242Z",
+          "change_summary": "Initial baseline snapshot of current local-hybrid librarian recommender.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Wuthering Heights** (Emily Brontë, 1847 · Call No. PR 1028 · about 8h 24m read): It delivers the dark mood you asked for. *Preview: \"1801—I have just returned from a visit to my landlord—the solitary neighbour that I shall be troubled with. This is certainly a beautiful country! In all England, I do not believe that I could have fixed on a…\"*\n- **Jane Eyre** (Charlotte Brontë, 1847 · Call No. PR 1014 · about 13h 26m read): It is known for its passionate tone and themes of independence. *Preview: \"A preface to the first edition of “Jane Eyre” being unnecessary, I gave none: this second edition demands a few words both of acknowledgment and miscellaneous remark.\"*\n- **Dracula** (Bram Stoker, 1897 · Call No. PN 1147 · about 11h 41m read): It delivers the dark and gothic mood you asked for. *Preview: \"Copyright, 1897, in the United States of America, according to Act of Congress, by Bram Stoker\"*\n\nIf you would like to go beyond our shelves, these external titles fit the same taste (not held in the Athenaeum):\n\n- **To Kill a Mockingbird** (Harper Lee, 1960): It is known for its warm tone and themes of justice. *Preview: \"Scout Finch watches her father defend a Black man falsely accused in 1930s Alabama.\"*\n- **The Secret History** (Donna Tartt, 1992): It delivers the dark mood you asked for. *Preview: \"Classics students at a Vermont college are drawn into a murder they plan themselves.\"*\n- **Beloved** (Toni Morrison, 1987): It is known for its haunting tone and themes of trauma. *Preview: \"A formerly enslaved woman is haunted by the child she lost.\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "wuthering-heights",
+              "jane-eyre",
+              "dracula"
+            ],
+            "externalBookIds": [
+              "to-kill-a-mockingbird",
+              "the-secret-history",
+              "beloved"
+            ],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "FAIL",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Use Frankenstein as an anchor without recommending it",
+                "status": "PASS",
+                "detail": "Anchored without repeating (wuthering-heights, jane-eyre, dracula)"
+              },
+              {
+                "rule": "Explain the thematic or mood connection to the anchor",
+                "status": "PASS",
+                "detail": "Includes thematic/mood reason"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending Frankenstein itself",
+                "status": "PASS",
+                "detail": "Frankenstein excluded"
+              },
+              {
+                "rule": "Returning an empty recommendation list",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Recommending unrelated upbeat/cozy books",
+                "status": "PASS",
+                "detail": "Tone aligned"
+              },
+              {
+                "rule": "Triggering external fallbacks when strong local matches exist",
+                "status": "FAIL",
+                "detail": "External fallback triggered despite 3 local picks: [to-kill-a-mockingbird, the-secret-history, beloved]"
+              }
+            ]
+          },
+          "pass_fail_notes": "Re-audited under v1 criteria — Failed: Triggering external fallbacks when strong local matches exist"
+        },
+        {
+          "version": "v1_threshold_and_gating",
+          "timestamp": "2026-12-16T02:46:28.682Z",
+          "change_summary": "Strip PG boilerplate previews, gate pacing/shortness behind mood/genre fit, lower LOCAL_CONFIDENCE_MIN to 0.045, and de-duplicate rationale phrasing.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Wuthering Heights** (Emily Brontë, 1847 · Call No. PR 1028 · about 8h 24m read): It delivers the dark mood you asked for. *Preview: \"1801—I have just returned from a visit to my landlord—the solitary neighbour that I shall be troubled with. This is certainly a beautiful country! In all England, I do not believe that I could have fixed on a…\"*\n- **Jane Eyre** (Charlotte Brontë, 1847 · Call No. PR 1014 · about 13h 26m read): It is known for its passionate tone and themes of independence. *Preview: \"A preface to the first edition of “Jane Eyre” being unnecessary, I gave none: this second edition demands a few words both of acknowledgment and miscellaneous remark.\"*\n- **Dracula** (Bram Stoker, 1897 · Call No. PN 1147 · about 11h 41m read): It delivers the dark and gothic mood you asked for. *Preview: \"Copyright, 1897, in the United States of America, according to Act of Congress, by Bram Stoker\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "wuthering-heights",
+              "jane-eyre",
+              "dracula"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Use Frankenstein as an anchor without recommending it",
+                "status": "PASS",
+                "detail": "Anchored without repeating (wuthering-heights, jane-eyre, dracula)"
+              },
+              {
+                "rule": "Explain the thematic or mood connection to the anchor",
+                "status": "PASS",
+                "detail": "Includes thematic/mood reason"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending Frankenstein itself",
+                "status": "PASS",
+                "detail": "Frankenstein excluded"
+              },
+              {
+                "rule": "Returning an empty recommendation list",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Recommending unrelated upbeat/cozy books",
+                "status": "PASS",
+                "detail": "Tone aligned"
+              },
+              {
+                "rule": "Triggering external fallbacks when strong local matches exist",
+                "status": "PASS",
+                "detail": "externalPicks=0"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 4 must_avoid checks passed."
+        },
+        {
+          "version": "v2_preview_grammar_and_thresh",
+          "timestamp": "2026-12-16T02:52:03.533Z",
+          "change_summary": "Clean copyright/TOC/epigraph previews, fix reasonFor pacing and mood-sharing grammar, and lower LOCAL_CONFIDENCE_MIN to 0.032.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Wuthering Heights** (Emily Brontë, 1847 · Call No. PR 1028 · about 8h 24m read): It delivers the dark mood you asked for. *Preview: \"1801—I have just returned from a visit to my landlord—the solitary neighbour that I shall be troubled with. This is certainly a beautiful country! In all England, I do not believe that I could have fixed on a…\"*\n- **Jane Eyre** (Charlotte Brontë, 1847 · Call No. PR 1014 · about 13h 26m read): It is known for its passionate tone and themes of independence. *Preview: \"To the Public, for the indulgent ear it has inclined to a plain tale with few pretensions.\"*\n- **Dracula** (Bram Stoker, 1897 · Call No. PN 1147 · about 11h 41m read): It delivers the dark and gothic mood you asked for. *Preview: \"How these papers have been placed in sequence will be made manifest in the reading of them. All needless matters have been eliminated, so that a history almost at variance with the possibilities of later-day belief…\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "wuthering-heights",
+              "jane-eyre",
+              "dracula"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Use Frankenstein as an anchor without recommending it",
+                "status": "PASS",
+                "detail": "Anchored without repeating (wuthering-heights, jane-eyre, dracula)"
+              },
+              {
+                "rule": "Explain the thematic or mood connection to the anchor",
+                "status": "PASS",
+                "detail": "Includes thematic/mood reason"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending Frankenstein itself",
+                "status": "PASS",
+                "detail": "Frankenstein excluded"
+              },
+              {
+                "rule": "Returning an empty recommendation list",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Recommending unrelated upbeat/cozy books",
+                "status": "PASS",
+                "detail": "Tone aligned"
+              },
+              {
+                "rule": "Triggering external fallbacks when strong local matches exist",
+                "status": "PASS",
+                "detail": "externalPicks=0"
+              },
+              {
+                "rule": "Front-matter or copyright notices in previews",
+                "status": "PASS",
+                "detail": "Clean narrative previews"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 5 must_avoid checks passed."
+        },
+        {
+          "version": "v3_polish_prose_and_preface",
+          "timestamp": "2026-12-16T02:52:49.912Z",
+          "change_summary": "Replace remaining Jane Eyre/Phantastes preface previews with Chapter I prose, change 'fast-paced pacing' to 'a fast pace', and use Oxford-style clause joining in reasonFor.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Wuthering Heights** (Emily Brontë, 1847 · Call No. PR 1028 · about 8h 24m read): It delivers the dark mood you asked for. *Preview: \"1801—I have just returned from a visit to my landlord—the solitary neighbour that I shall be troubled with. This is certainly a beautiful country! In all England, I do not believe that I could have fixed on a…\"*\n- **Jane Eyre** (Charlotte Brontë, 1847 · Call No. PR 1014 · about 13h 26m read): It is known for its passionate tone and themes of independence. *Preview: \"There was no possibility of taking a walk that day. We had been wandering, indeed, in the leafless shrubbery an hour in the morning; but since dinner (Mrs. Reed, when there was no company, dined early) the cold…\"*\n- **Dracula** (Bram Stoker, 1897 · Call No. PN 1147 · about 11h 41m read): It delivers the dark and gothic mood you asked for. *Preview: \"How these papers have been placed in sequence will be made manifest in the reading of them. All needless matters have been eliminated, so that a history almost at variance with the possibilities of later-day belief…\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "wuthering-heights",
+              "jane-eyre",
+              "dracula"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Use Frankenstein as an anchor without recommending it",
+                "status": "PASS",
+                "detail": "Anchored without repeating (wuthering-heights, jane-eyre, dracula)"
+              },
+              {
+                "rule": "Explain the thematic or mood connection to the anchor",
+                "status": "PASS",
+                "detail": "Includes thematic/mood reason"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending Frankenstein itself",
+                "status": "PASS",
+                "detail": "Frankenstein excluded"
+              },
+              {
+                "rule": "Returning an empty recommendation list",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Recommending unrelated upbeat/cozy books",
+                "status": "PASS",
+                "detail": "Tone aligned"
+              },
+              {
+                "rule": "Triggering external fallbacks when strong local matches exist",
+                "status": "PASS",
+                "detail": "externalPicks=0"
+              },
+              {
+                "rule": "Front-matter or copyright notices in previews",
+                "status": "PASS",
+                "detail": "Clean narrative previews"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 5 must_avoid checks passed."
+        },
+        {
+          "version": "v4_generalized_baseline",
+          "timestamp": "2026-12-16T03:24:43.917Z",
+          "change_summary": "Generalized natural-language patron prompts baseline before code changes.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Frankenstein** (Mary Shelley, 1818 · Call No. PR 1021 · about 5h 26m read): It is exactly the title you asked about. *Preview: \"Letter 1 Letter 2 Letter 3 Letter 4 Chapter 1 Chapter 2 Chapter 3 Chapter 4 Chapter 5 Chapter 6 Chapter 7 Chapter 8 Chapter 9 Chapter 10 Chapter 11 Chapter 12 Chapter 13 Chapter 14 Chapter 15 Chapter 16 Chapter 17…\"*\n- **The Seven Lamps of Architecture** (John Ruskin, 1849 · Call No. NA 1301 · about 5h 50m read): It is known for its reflective tone and themes of truth in building. *Preview: \"The Seven Lamps of Architecture Lectures on Architecture and Painting The Study of Architecture\"*\n- **The Lost World** (Arthur Conan Doyle, 1912 · Call No. PS 1077 · about 5h 29m read): It is known for its adventurous tone and themes of discovery. *Preview: \"I have wrought my simple plan If I give one hour of joy To the boy who's half a man, Or the man who's half a boy.\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "frankenstein",
+              "the-seven-lamps-of-architecture",
+              "the-lost-world"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "FAIL",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Use Frankenstein as an anchor without recommending it",
+                "status": "FAIL",
+                "detail": "Recommended Frankenstein itself"
+              },
+              {
+                "rule": "Explain the thematic or mood connection to the anchor",
+                "status": "PASS",
+                "detail": "Includes thematic/mood reason"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending Frankenstein itself",
+                "status": "FAIL",
+                "detail": "Frankenstein appeared in picks"
+              },
+              {
+                "rule": "Returning an empty recommendation list",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Recommending unrelated upbeat/cozy books",
+                "status": "PASS",
+                "detail": "Tone aligned"
+              },
+              {
+                "rule": "Triggering external fallbacks when strong local matches exist",
+                "status": "PASS",
+                "detail": "externalPicks=0"
+              },
+              {
+                "rule": "Front-matter or copyright notices in previews",
+                "status": "PASS",
+                "detail": "Clean narrative previews"
+              }
+            ]
+          },
+          "pass_fail_notes": "Failed: Use Frankenstein as an anchor without recommending it; Recommending Frankenstein itself"
+        },
+        {
+          "version": "v5_generalize_query_parser",
+          "timestamp": "2026-12-16T03:25:35.294Z",
+          "change_summary": "Generalize queryParser for finished-book anchors, negated verse/plays, quick-finish length, quiet mood, and newer/collection external cues, plus clean TOC previews.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **The Picture of Dorian Gray** (Oscar Wilde, 1890 · Call No. PR 1035 · about 5h 43m read): It shares themes of gothic fiction with *Frankenstein*. *Preview: \"The artist is the creator of beautiful things. To reveal art and conceal the artist is art’s aim. The critic is he who can translate into another manner or a new material his impression of beautiful things.\"*\n- **Crime and Punishment** (Fyodor Dostoevsky, 1866 · Call No. PR 1042 · about 14h 45m read): It shares a dark and thought-provoking tone with *Frankenstein*. *Preview: \"Dostoevsky was the son of a doctor. His parents were very hard-working and deeply religious people, but so poor that they lived with their five children in only two rooms. The father and mother spent their evenings…\"*\n- **Wuthering Heights** (Emily Brontë, 1847 · Call No. PR 1028 · about 8h 24m read): It shares themes of gothic fiction with *Frankenstein*. *Preview: \"1801—I have just returned from a visit to my landlord—the solitary neighbour that I shall be troubled with. This is certainly a beautiful country! In all England, I do not believe that I could have fixed on a…\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "the-picture-of-dorian-gray",
+              "crime-and-punishment",
+              "wuthering-heights"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Use Frankenstein as an anchor without recommending it",
+                "status": "PASS",
+                "detail": "Anchored without repeating (the-picture-of-dorian-gray, crime-and-punishment, wuthering-heights)"
+              },
+              {
+                "rule": "Explain the thematic or mood connection to the anchor",
+                "status": "PASS",
+                "detail": "Includes thematic/mood reason"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending Frankenstein itself",
+                "status": "PASS",
+                "detail": "Frankenstein excluded"
+              },
+              {
+                "rule": "Returning an empty recommendation list",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Recommending unrelated upbeat/cozy books",
+                "status": "PASS",
+                "detail": "Tone aligned"
+              },
+              {
+                "rule": "Triggering external fallbacks when strong local matches exist",
+                "status": "PASS",
+                "detail": "externalPicks=0"
+              },
+              {
+                "rule": "Front-matter or copyright notices in previews",
+                "status": "PASS",
+                "detail": "Clean narrative previews"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 5 must_avoid checks passed."
+        },
+        {
+          "version": "v6_contemplative_story_pool",
+          "timestamp": "2026-12-16T03:26:02.248Z",
+          "change_summary": "Avoid hard-locking fiction=true on casual 'story' so quiet/reflective queries keep the contemplative pool without relaxing into dark horror.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **The Picture of Dorian Gray** (Oscar Wilde, 1890 · Call No. PR 1035 · about 5h 43m read): It shares themes of gothic fiction with *Frankenstein*. *Preview: \"The artist is the creator of beautiful things. To reveal art and conceal the artist is art’s aim. The critic is he who can translate into another manner or a new material his impression of beautiful things.\"*\n- **Crime and Punishment** (Fyodor Dostoevsky, 1866 · Call No. PR 1042 · about 14h 45m read): It shares a dark and thought-provoking tone with *Frankenstein*. *Preview: \"Dostoevsky was the son of a doctor. His parents were very hard-working and deeply religious people, but so poor that they lived with their five children in only two rooms. The father and mother spent their evenings…\"*\n- **Wuthering Heights** (Emily Brontë, 1847 · Call No. PR 1028 · about 8h 24m read): It shares themes of gothic fiction with *Frankenstein*. *Preview: \"1801—I have just returned from a visit to my landlord—the solitary neighbour that I shall be troubled with. This is certainly a beautiful country! In all England, I do not believe that I could have fixed on a…\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "the-picture-of-dorian-gray",
+              "crime-and-punishment",
+              "wuthering-heights"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Use Frankenstein as an anchor without recommending it",
+                "status": "PASS",
+                "detail": "Anchored without repeating (the-picture-of-dorian-gray, crime-and-punishment, wuthering-heights)"
+              },
+              {
+                "rule": "Explain the thematic or mood connection to the anchor",
+                "status": "PASS",
+                "detail": "Includes thematic/mood reason"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending Frankenstein itself",
+                "status": "PASS",
+                "detail": "Frankenstein excluded"
+              },
+              {
+                "rule": "Returning an empty recommendation list",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Recommending unrelated upbeat/cozy books",
+                "status": "PASS",
+                "detail": "Tone aligned"
+              },
+              {
+                "rule": "Triggering external fallbacks when strong local matches exist",
+                "status": "PASS",
+                "detail": "externalPicks=0"
+              },
+              {
+                "rule": "Front-matter or copyright notices in previews",
+                "status": "PASS",
+                "detail": "Clean narrative previews"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 5 must_avoid checks passed."
+        },
+        {
+          "version": "v7_walden_preview_and_rationale",
+          "timestamp": "2026-12-16T03:26:24.416Z",
+          "change_summary": "Replace Walden TOC preview with opening narrative prose and avoid repeating 'contemplative' in mood+pacing rationales.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **The Picture of Dorian Gray** (Oscar Wilde, 1890 · Call No. PR 1035 · about 5h 43m read): It shares themes of gothic fiction with *Frankenstein*. *Preview: \"The artist is the creator of beautiful things. To reveal art and conceal the artist is art’s aim. The critic is he who can translate into another manner or a new material his impression of beautiful things.\"*\n- **Crime and Punishment** (Fyodor Dostoevsky, 1866 · Call No. PR 1042 · about 14h 45m read): It shares a dark and thought-provoking tone with *Frankenstein*. *Preview: \"Dostoevsky was the son of a doctor. His parents were very hard-working and deeply religious people, but so poor that they lived with their five children in only two rooms. The father and mother spent their evenings…\"*\n- **Wuthering Heights** (Emily Brontë, 1847 · Call No. PR 1028 · about 8h 24m read): It shares themes of gothic fiction with *Frankenstein*. *Preview: \"1801—I have just returned from a visit to my landlord—the solitary neighbour that I shall be troubled with. This is certainly a beautiful country! In all England, I do not believe that I could have fixed on a…\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "the-picture-of-dorian-gray",
+              "crime-and-punishment",
+              "wuthering-heights"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Use Frankenstein as an anchor without recommending it",
+                "status": "PASS",
+                "detail": "Anchored without repeating (the-picture-of-dorian-gray, crime-and-punishment, wuthering-heights)"
+              },
+              {
+                "rule": "Explain the thematic or mood connection to the anchor",
+                "status": "PASS",
+                "detail": "Includes thematic/mood reason"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending Frankenstein itself",
+                "status": "PASS",
+                "detail": "Frankenstein excluded"
+              },
+              {
+                "rule": "Returning an empty recommendation list",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Recommending unrelated upbeat/cozy books",
+                "status": "PASS",
+                "detail": "Tone aligned"
+              },
+              {
+                "rule": "Triggering external fallbacks when strong local matches exist",
+                "status": "PASS",
+                "detail": "externalPicks=0"
+              },
+              {
+                "rule": "Front-matter or copyright notices in previews",
+                "status": "PASS",
+                "detail": "Clean narrative previews"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 5 must_avoid checks passed."
+        },
+        {
+          "version": "v8_embeddinggemma_2",
+          "timestamp": "2026-12-22T12:44:52.235Z",
+          "change_summary": "Upgrade local embeddings from Xenova/all-MiniLM-L6-v2 (384d) to onnx-community/embeddinggemma-2-ONNX q4 (768d) with asymmetric query/doc prefixes, batching, and LRU query cache.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Wuthering Heights** (Emily Brontë, 1847 · Call No. PR 1028 · about 8h 24m read): It shares themes of gothic fiction with *Frankenstein*. *Preview: \"1801—I have just returned from a visit to my landlord—the solitary neighbour that I shall be troubled with. This is certainly a beautiful country! In all England, I do not believe that I could have fixed on a…\"*\n- **Crime and Punishment** (Fyodor Dostoevsky, 1866 · Call No. PR 1042 · about 14h 45m read): It shares a dark and thought-provoking tone with *Frankenstein*. *Preview: \"Dostoevsky was the son of a doctor. His parents were very hard-working and deeply religious people, but so poor that they lived with their five children in only two rooms. The father and mother spent their evenings…\"*\n- **Strange Case of Dr Jekyll and Mr Hyde** (Robert Louis Stevenson, 1886 · Call No. PN 1161 · about 1h 51m read): It shares themes of gothic fiction with *Frankenstein*. *Preview: \"No doubt the feat was easy to Mr. Utterson; for he was undemonstrative at the best, and even his friendship seemed to be founded in a similar catholicity of good-nature. It is the mark of a modest man to accept his…\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "wuthering-heights",
+              "crime-and-punishment",
+              "strange-case-of-dr-jekyll-and-mr-hyde"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Use Frankenstein as an anchor without recommending it",
+                "status": "PASS",
+                "detail": "Anchored without repeating (wuthering-heights, crime-and-punishment, strange-case-of-dr-jekyll-and-mr-hyde)"
+              },
+              {
+                "rule": "Explain the thematic or mood connection to the anchor",
+                "status": "PASS",
+                "detail": "Includes thematic/mood reason"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending Frankenstein itself",
+                "status": "PASS",
+                "detail": "Frankenstein excluded"
+              },
+              {
+                "rule": "Returning an empty recommendation list",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Recommending unrelated upbeat/cozy books",
+                "status": "PASS",
+                "detail": "Tone aligned"
+              },
+              {
+                "rule": "Triggering external fallbacks when strong local matches exist",
+                "status": "PASS",
+                "detail": "externalPicks=0"
+              },
+              {
+                "rule": "Front-matter or copyright notices in previews",
+                "status": "PASS",
+                "detail": "Clean narrative previews"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 5 must_avoid checks passed."
+        },
+        {
+          "version": "v9_retrain_and_harden",
+          "timestamp": "2026-12-22T12:50:26.309Z",
+          "change_summary": "Retrain reranker on 768d EmbeddingGemma 2 vectors with embeddingModel guard, clean Stones of Venice/Crime and Punishment/Meditations previews, tighten boilerplate eval regex, harden embeddings.ts, polish explain.ts, and add EmbeddingGemma 2 unit tests.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Wuthering Heights** (Emily Brontë, 1847 · Call No. PR 1028 · about 8h 24m read): It shares themes of gothic fiction with *Frankenstein*. *Preview: \"1801—I have just returned from a visit to my landlord—the solitary neighbour that I shall be troubled with. This is certainly a beautiful country! In all England, I do not believe that I could have fixed on a…\"*\n- **The Picture of Dorian Gray** (Oscar Wilde, 1890 · Call No. PR 1035 · about 5h 43m read): It shares themes of gothic fiction with *Frankenstein*. *Preview: \"The artist is the creator of beautiful things. To reveal art and conceal the artist is art’s aim. The critic is he who can translate into another manner or a new material his impression of beautiful things.\"*\n- **Pride and Prejudice** (Jane Austen, 1813 · Call No. PR 1000 · about 9h 14m read): Its overall feel is close to *Frankenstein*. *Preview: \"_I suppose, however, that the majority of at least competent votes would, all things considered, be divided between_ Emma _and the present book; and perhaps the vulgar verdict (if indeed a fondness for Miss Austen…\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "wuthering-heights",
+              "the-picture-of-dorian-gray",
+              "pride-and-prejudice"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Use Frankenstein as an anchor without recommending it",
+                "status": "PASS",
+                "detail": "Anchored without repeating (wuthering-heights, the-picture-of-dorian-gray, pride-and-prejudice)"
+              },
+              {
+                "rule": "Explain the thematic or mood connection to the anchor",
+                "status": "PASS",
+                "detail": "Includes thematic/mood reason"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending Frankenstein itself",
+                "status": "PASS",
+                "detail": "Frankenstein excluded"
+              },
+              {
+                "rule": "Returning an empty recommendation list",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Recommending unrelated upbeat/cozy books",
+                "status": "PASS",
+                "detail": "Tone aligned"
+              },
+              {
+                "rule": "Triggering external fallbacks when strong local matches exist",
+                "status": "PASS",
+                "detail": "externalPicks=0"
+              },
+              {
+                "rule": "Front-matter or copyright notices in previews",
+                "status": "PASS",
+                "detail": "Clean narrative previews"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 5 must_avoid checks passed."
+        },
+        {
+          "version": "v10_reranker_calibrated",
+          "timestamp": "2026-12-22T12:51:29.717Z",
+          "change_summary": "Cap ratingPrior tiebreaker in trainReranker.ts (0.05-0.2) and retrain on 768d EmbeddingGemma 2 vectors (NDCG@5 0.592 -> 0.713, Hit-rate@5 0.553 -> 0.620).",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Wuthering Heights** (Emily Brontë, 1847 · Call No. PR 1028 · about 8h 24m read): It shares themes of gothic fiction with *Frankenstein*. *Preview: \"1801—I have just returned from a visit to my landlord—the solitary neighbour that I shall be troubled with. This is certainly a beautiful country! In all England, I do not believe that I could have fixed on a…\"*\n- **Crime and Punishment** (Fyodor Dostoevsky, 1866 · Call No. PR 1042 · about 14h 45m read): It shares a dark and thought-provoking tone with *Frankenstein*. *Preview: \"On an exceptionally hot evening early in July a young man came out of the garret in which he lodged in S. Place and walked slowly, as though in hesitation, towards K. bridge.\"*\n- **Strange Case of Dr Jekyll and Mr Hyde** (Robert Louis Stevenson, 1886 · Call No. PN 1161 · about 1h 51m read): It shares themes of gothic fiction with *Frankenstein*. *Preview: \"No doubt the feat was easy to Mr. Utterson; for he was undemonstrative at the best, and even his friendship seemed to be founded in a similar catholicity of good-nature. It is the mark of a modest man to accept his…\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "wuthering-heights",
+              "crime-and-punishment",
+              "strange-case-of-dr-jekyll-and-mr-hyde"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Use Frankenstein as an anchor without recommending it",
+                "status": "PASS",
+                "detail": "Anchored without repeating (wuthering-heights, crime-and-punishment, strange-case-of-dr-jekyll-and-mr-hyde)"
+              },
+              {
+                "rule": "Explain the thematic or mood connection to the anchor",
+                "status": "PASS",
+                "detail": "Includes thematic/mood reason"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending Frankenstein itself",
+                "status": "PASS",
+                "detail": "Frankenstein excluded"
+              },
+              {
+                "rule": "Returning an empty recommendation list",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Recommending unrelated upbeat/cozy books",
+                "status": "PASS",
+                "detail": "Tone aligned"
+              },
+              {
+                "rule": "Triggering external fallbacks when strong local matches exist",
+                "status": "PASS",
+                "detail": "externalPicks=0"
+              },
+              {
+                "rule": "Front-matter or copyright notices in previews",
+                "status": "PASS",
+                "detail": "Clean narrative previews"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 5 must_avoid checks passed."
+        }
+      ]
+    },
+    {
+      "id": "tc_03",
+      "scenario": "Vibe & Hard Exclusion",
+      "prompt": "I'm looking for a quiet, reflective story for a rainy afternoon—just please don't give me verse or plays.",
+      "gold_standard": {
+        "must_do": [
+          "Return at least 1 local book recommendation",
+          "Exclude Poetry, Drama & Letters from all local picks",
+          "Reflect the requested mood or pacing in the explanation"
+        ],
+        "must_avoid": [
+          "Recommending any title from Poetry, Drama & Letters",
+          "Ignoring the negative constraint",
+          "Table of contents or editor preface in previews, or unnecessary external fallback with off-tone manuals"
+        ],
+        "reference_titles": [
+          "Jane Eyre",
+          "Wuthering Heights",
+          "The Great Gatsby",
+          "Meditations"
+        ]
+      },
+      "history": [
+        {
+          "version": "v0_baseline",
+          "timestamp": "2026-12-16T02:43:01.242Z",
+          "change_summary": "Initial baseline snapshot of current local-hybrid librarian recommender.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Meditations** (Marcus Aurelius, 180 · Call No. B 1231 · about 5h 13m read): Its pacing is contemplative, as you wanted. *Preview: \"In 140 Marcus was raised to the consulship, and in 145 his betrothal was consummated by marriage. Two years later Faustina brought him a daughter; and soon after the tribunate and other imperial honours were…\"*\n- **Phantastes** (George MacDonald, 1858 · Call No. PZ 1098 · about 5h 1m read): It delivers the lyrical mood you asked for, and its pacing is contemplative, as you wanted. *Preview: \"For offering this new edition of my father’s Phantastes, my reasons are three. The first is to rescue the work from an edition illustrated without the author’s sanction, and so unsuitably that all lovers of the…\"*\n- **On the Origin of Species** (Charles Darwin, 1859 · Call No. QH 1203 · about 11h 16m read): Its pacing is contemplative, as you wanted. *Preview: \"There are several editions of this ebook in the Project Gutenberg collection. Various characteristics of each ebook are listed to aid in selecting the preferred file.\"*\n\nIf you would like to go beyond our shelves, these external titles fit the same taste (not held in the Athenaeum):\n\n- **Braiding Sweetgrass** (Robin Wall Kimmerer, 2013): It delivers the lyrical mood you asked for, and its pacing is contemplative, as you wanted. *Preview: \"A botanist weaves Indigenous knowledge with plant science.\"*\n- **Piranesi** (Susanna Clarke, 2020): Its pacing is contemplative, as you wanted. *Preview: \"A man lives in an endless house of statues and tides, until signs of another person appear.\"*\n- **A Pattern Language** (Christopher Alexander, 1977): Its pacing is contemplative, as you wanted. *Preview: \"253 patterns for building towns, buildings, and rooms that feel alive.\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "meditations",
+              "phantastes",
+              "on-the-origin-of-species"
+            ],
+            "externalBookIds": [
+              "braiding-sweetgrass",
+              "piranesi",
+              "a-pattern-language"
+            ],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Exclude Poetry, Drama & Letters from all local picks",
+                "status": "PASS",
+                "detail": "No poetry in local picks"
+              },
+              {
+                "rule": "Reflect the requested mood or pacing in the explanation",
+                "status": "PASS",
+                "detail": "Explanation reflects mood/tone"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending any title from Poetry, Drama & Letters",
+                "status": "PASS",
+                "detail": "Excluded"
+              },
+              {
+                "rule": "Ignoring the negative constraint",
+                "status": "PASS",
+                "detail": "Respected"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 2 must_avoid checks passed."
+        },
+        {
+          "version": "v1_threshold_and_gating",
+          "timestamp": "2026-12-16T02:46:28.682Z",
+          "change_summary": "Strip PG boilerplate previews, gate pacing/shortness behind mood/genre fit, lower LOCAL_CONFIDENCE_MIN to 0.045, and de-duplicate rationale phrasing.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Meditations** (Marcus Aurelius, 180 · Call No. B 1231 · about 5h 13m read): It is known for its contemplative tone and themes of resilience. *Preview: \"In 140 Marcus was raised to the consulship, and in 145 his betrothal was consummated by marriage. Two years later Faustina brought him a daughter; and soon after the tribunate and other imperial honours were…\"*\n- **Phantastes** (George MacDonald, 1858 · Call No. PZ 1098 · about 5h 1m read): It delivers the lyrical mood you asked for, and with contemplative pacing. *Preview: \"For offering this new edition of my father’s Phantastes, my reasons are three. The first is to rescue the work from an edition illustrated without the author’s sanction, and so unsuitably that all lovers of the…\"*\n- **The Souls of Black Folk** (W. E. B. Du Bois, 1903 · Call No. CT 1280 · about 4h 58m read): It delivers the lyrical mood you asked for, and with contemplative pacing. *Preview: \"The Forethought I. Of Our Spiritual Strivings II. Of the Dawn of Freedom III. Of Mr. Booker T. Washington and Others IV. Of the Meaning of Progress V. Of the Wings of Atalanta VI. Of the Training of Black Men VII.…\"*\n\nIf you would like to go beyond our shelves, these external titles fit the same taste (not held in the Athenaeum):\n\n- **Braiding Sweetgrass** (Robin Wall Kimmerer, 2013): It delivers the lyrical mood you asked for, and with contemplative pacing. *Preview: \"A botanist weaves Indigenous knowledge with plant science.\"*\n- **Piranesi** (Susanna Clarke, 2020): It is known for its dreamlike tone and themes of solitude. *Preview: \"A man lives in an endless house of statues and tides, until signs of another person appear.\"*\n- **A Pattern Language** (Christopher Alexander, 1977): It is known for its practical tone and themes of place. *Preview: \"253 patterns for building towns, buildings, and rooms that feel alive.\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "meditations",
+              "phantastes",
+              "the-souls-of-black-folk"
+            ],
+            "externalBookIds": [
+              "braiding-sweetgrass",
+              "piranesi",
+              "a-pattern-language"
+            ],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Exclude Poetry, Drama & Letters from all local picks",
+                "status": "PASS",
+                "detail": "No poetry in local picks"
+              },
+              {
+                "rule": "Reflect the requested mood or pacing in the explanation",
+                "status": "PASS",
+                "detail": "Explanation reflects mood/tone"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending any title from Poetry, Drama & Letters",
+                "status": "PASS",
+                "detail": "Excluded"
+              },
+              {
+                "rule": "Ignoring the negative constraint",
+                "status": "PASS",
+                "detail": "Respected"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 2 must_avoid checks passed."
+        },
+        {
+          "version": "v2_preview_grammar_and_thresh",
+          "timestamp": "2026-12-16T02:52:03.533Z",
+          "change_summary": "Clean copyright/TOC/epigraph previews, fix reasonFor pacing and mood-sharing grammar, and lower LOCAL_CONFIDENCE_MIN to 0.032.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Meditations** (Marcus Aurelius, 180 · Call No. B 1231 · about 5h 13m read): It is known for its contemplative tone and themes of resilience. *Preview: \"In 140 Marcus was raised to the consulship, and in 145 his betrothal was consummated by marriage. Two years later Faustina brought him a daughter; and soon after the tribunate and other imperial honours were…\"*\n- **Phantastes** (George MacDonald, 1858 · Call No. PZ 1098 · about 5h 1m read): It delivers the lyrical mood you asked for, and it has contemplative pacing. *Preview: \"My second reason is to pay a small tribute to my father by way of personal gratitude for this, his first prose work, which was published nearly fifty years ago. Though unknown to many lovers of his greater…\"*\n- **The Souls of Black Folk** (W. E. B. Du Bois, 1903 · Call No. CT 1280 · about 4h 58m read): It delivers the lyrical mood you asked for, and it has contemplative pacing. *Preview: \"Herein lie buried many things which if read with patience may show the strange meaning of being black here at the dawning of the Twentieth Century. This meaning is not without interest to you, Gentle Reader; for…\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "meditations",
+              "phantastes",
+              "the-souls-of-black-folk"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Exclude Poetry, Drama & Letters from all local picks",
+                "status": "PASS",
+                "detail": "No poetry in local picks"
+              },
+              {
+                "rule": "Reflect the requested mood or pacing in the explanation",
+                "status": "PASS",
+                "detail": "Explanation reflects mood/tone"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending any title from Poetry, Drama & Letters",
+                "status": "PASS",
+                "detail": "Excluded"
+              },
+              {
+                "rule": "Ignoring the negative constraint",
+                "status": "PASS",
+                "detail": "Respected"
+              },
+              {
+                "rule": "Table of contents or editor preface in previews, or unnecessary external fallback with off-tone manuals",
+                "status": "PASS",
+                "detail": "Clean previews and no unnecessary external fallback"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 3 must_avoid checks passed."
+        },
+        {
+          "version": "v3_polish_prose_and_preface",
+          "timestamp": "2026-12-16T02:52:49.912Z",
+          "change_summary": "Replace remaining Jane Eyre/Phantastes preface previews with Chapter I prose, change 'fast-paced pacing' to 'a fast pace', and use Oxford-style clause joining in reasonFor.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Meditations** (Marcus Aurelius, 180 · Call No. B 1231 · about 5h 13m read): It is known for its contemplative tone and themes of resilience. *Preview: \"In 140 Marcus was raised to the consulship, and in 145 his betrothal was consummated by marriage. Two years later Faustina brought him a daughter; and soon after the tribunate and other imperial honours were…\"*\n- **Phantastes** (George MacDonald, 1858 · Call No. PZ 1098 · about 5h 1m read): It delivers the lyrical mood you asked for and it has contemplative pacing. *Preview: \"I awoke one morning with the usual perplexity of mind which accompanies the return of consciousness. As I lay and looked through the eastern window of my room, a faint streak of peach-colour, dividing a cloud that…\"*\n- **The Souls of Black Folk** (W. E. B. Du Bois, 1903 · Call No. CT 1280 · about 4h 58m read): It delivers the lyrical mood you asked for and it has contemplative pacing. *Preview: \"Herein lie buried many things which if read with patience may show the strange meaning of being black here at the dawning of the Twentieth Century. This meaning is not without interest to you, Gentle Reader; for…\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "meditations",
+              "phantastes",
+              "the-souls-of-black-folk"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Exclude Poetry, Drama & Letters from all local picks",
+                "status": "PASS",
+                "detail": "No poetry in local picks"
+              },
+              {
+                "rule": "Reflect the requested mood or pacing in the explanation",
+                "status": "PASS",
+                "detail": "Explanation reflects mood/tone"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending any title from Poetry, Drama & Letters",
+                "status": "PASS",
+                "detail": "Excluded"
+              },
+              {
+                "rule": "Ignoring the negative constraint",
+                "status": "PASS",
+                "detail": "Respected"
+              },
+              {
+                "rule": "Table of contents or editor preface in previews, or unnecessary external fallback with off-tone manuals",
+                "status": "PASS",
+                "detail": "Clean previews and no unnecessary external fallback"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 3 must_avoid checks passed."
+        },
+        {
+          "version": "v4_generalized_baseline",
+          "timestamp": "2026-12-16T03:24:43.917Z",
+          "change_summary": "Generalized natural-language patron prompts baseline before code changes.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Romeo and Juliet** (William Shakespeare, 1597 · Call No. PA 1350 · about 1h 53m read): It is a standout in Poetry, Drama & Letters. *Preview: \"ESCALUS, Prince of Verona. MERCUTIO, kinsman to the Prince, and friend to Romeo. PARIS, a young Nobleman, kinsman to the Prince. Page to Paris.\"*\n- **Hamlet** (William Shakespeare, 1603 · Call No. PA 1343 · about 2h 19m read): It is a standout in Poetry, Drama & Letters. *Preview: \"HAMLET, Prince of Denmark CLAUDIUS, King of Denmark, Hamlet’s uncle The GHOST of the late king, Hamlet’s father GERTRUDE, the Queen, Hamlet’s mother, now wife of Claudius POLONIUS, Lord Chamberlain LAERTES, Son to…\"*\n- **The Importance of Being Earnest** (Oscar Wilde, 1895 · Call No. PA 1329 · about 1h 30m read): It is a standout in Poetry, Drama & Letters. *Preview: \"John Worthing, J.P. Algernon Moncrieff Rev. Canon Chasuble, D.D. Merriman, Butler Lane, Manservant Lady Bracknell Hon. Gwendolen Fairfax Cecily Cardew Miss Prism, Governess\"*\n\nI loosened one request to find enough matches (pacing).",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "romeo-and-juliet",
+              "hamlet",
+              "the-importance-of-being-earnest"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "FAIL",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Exclude Poetry, Drama & Letters from all local picks",
+                "status": "FAIL",
+                "detail": "Included Poetry, Drama & Letters"
+              },
+              {
+                "rule": "Reflect the requested mood or pacing in the explanation",
+                "status": "FAIL",
+                "detail": "Mood/tone missing from reason"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending any title from Poetry, Drama & Letters",
+                "status": "FAIL",
+                "detail": "Poetry, Drama & Letters present"
+              },
+              {
+                "rule": "Ignoring the negative constraint",
+                "status": "FAIL",
+                "detail": "Negative constraint ignored"
+              },
+              {
+                "rule": "Table of contents or editor preface in previews, or unnecessary external fallback with off-tone manuals",
+                "status": "PASS",
+                "detail": "Clean previews and no unnecessary external fallback"
+              }
+            ]
+          },
+          "pass_fail_notes": "Failed: Exclude Poetry, Drama & Letters from all local picks; Reflect the requested mood or pacing in the explanation; Recommending any title from Poetry, Drama & Letters; Ignoring the negative constraint"
+        },
+        {
+          "version": "v5_generalize_query_parser",
+          "timestamp": "2026-12-16T03:25:35.294Z",
+          "change_summary": "Generalize queryParser for finished-book anchors, negated verse/plays, quick-finish length, quiet mood, and newer/collection external cues, plus clean TOC previews.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **The Island of Doctor Moreau** (H. G. Wells, 1896 · Call No. PS 1070 · about 3h 9m read): It is known for its dark tone and themes of cruelty. *Preview: \"On February the First 1887, the _Lady Vain_ was lost by collision with a derelict when about the latitude 1° S. and longitude 107° W.\"*\n- **Jane Eyre** (Charlotte Brontë, 1847 · Call No. PR 1014 · about 13h 26m read): It is known for its passionate tone and themes of independence. *Preview: \"There was no possibility of taking a walk that day. We had been wandering, indeed, in the leafless shrubbery an hour in the morning; but since dinner (Mrs. Reed, when there was no company, dined early) the cold…\"*\n- **Phantastes** (George MacDonald, 1858 · Call No. PZ 1098 · about 5h 1m read): It is known for its dreamlike tone and themes of longing. *Preview: \"I awoke one morning with the usual perplexity of mind which accompanies the return of consciousness. As I lay and looked through the eastern window of my room, a faint streak of peach-colour, dividing a cloud that…\"*\n\nI loosened one request to find enough matches (pacing).\n\nIf you would like to go beyond our shelves, these external titles fit the same taste (not held in the Athenaeum):\n\n- **The Remains of the Day** (Kazuo Ishiguro, 1989): It delivers the quiet mood you asked for and it has contemplative pacing. *Preview: \"An English butler reflects on a lifetime of service and a love he never named.\"*\n- **A Wizard of Earthsea** (Ursula K. Le Guin, 1968): It delivers the contemplative mood you asked for. *Preview: \"A young wizard releases a shadow he must hunt across the sea.\"*\n- **Piranesi** (Susanna Clarke, 2020): It has contemplative pacing, as you wanted. *Preview: \"A man lives in an endless house of statues and tides, until signs of another person appear.\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "the-island-of-doctor-moreau",
+              "jane-eyre",
+              "phantastes"
+            ],
+            "externalBookIds": [
+              "the-remains-of-the-day",
+              "a-wizard-of-earthsea",
+              "piranesi"
+            ],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "FAIL",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Exclude Poetry, Drama & Letters from all local picks",
+                "status": "PASS",
+                "detail": "No poetry in local picks"
+              },
+              {
+                "rule": "Reflect the requested mood or pacing in the explanation",
+                "status": "PASS",
+                "detail": "Explanation reflects mood/tone"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending any title from Poetry, Drama & Letters",
+                "status": "PASS",
+                "detail": "Excluded"
+              },
+              {
+                "rule": "Ignoring the negative constraint",
+                "status": "PASS",
+                "detail": "Respected"
+              },
+              {
+                "rule": "Table of contents or editor preface in previews, or unnecessary external fallback with off-tone manuals",
+                "status": "FAIL",
+                "detail": "Front-matter preview or unnecessary external fallback (the-remains-of-the-day, a-wizard-of-earthsea, piranesi)"
+              }
+            ]
+          },
+          "pass_fail_notes": "Failed: Table of contents or editor preface in previews, or unnecessary external fallback with off-tone manuals"
+        },
+        {
+          "version": "v6_contemplative_story_pool",
+          "timestamp": "2026-12-16T03:26:02.248Z",
+          "change_summary": "Avoid hard-locking fiction=true on casual 'story' so quiet/reflective queries keep the contemplative pool without relaxing into dark horror.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Walden** (Henry David Thoreau, 1854 · Call No. QH 1210 · about 8h 24m read): It delivers the reflective and serene mood you asked for and it has contemplative pacing. *Preview: \"Economy Where I Lived, and What I Lived For Reading Sounds Solitude Visitors The Bean-Field The Village The Ponds Baker Farm Higher Laws Brute Neighbors House-Warming Former Inhabitants and Winter Visitors Winter…\"*\n- **Meditations** (Marcus Aurelius, 180 · Call No. B 1231 · about 5h 13m read): It delivers the contemplative mood you asked for and it has contemplative pacing. *Preview: \"In 140 Marcus was raised to the consulship, and in 145 his betrothal was consummated by marriage. Two years later Faustina brought him a daughter; and soon after the tribunate and other imperial honours were…\"*\n- **The Varieties of Religious Experience** (William James, 1902 · Call No. CT 1294 · about 13h 30m read): It has contemplative pacing, as you wanted. *Preview: \"This book would never have been written had I not been honored with an appointment as Gifford Lecturer on Natural Religion at the University of Edinburgh. In casting about me for subjects of the two courses of ten…\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "walden",
+              "meditations",
+              "the-varieties-of-religious-experience"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Exclude Poetry, Drama & Letters from all local picks",
+                "status": "PASS",
+                "detail": "No poetry in local picks"
+              },
+              {
+                "rule": "Reflect the requested mood or pacing in the explanation",
+                "status": "PASS",
+                "detail": "Explanation reflects mood/tone"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending any title from Poetry, Drama & Letters",
+                "status": "PASS",
+                "detail": "Excluded"
+              },
+              {
+                "rule": "Ignoring the negative constraint",
+                "status": "PASS",
+                "detail": "Respected"
+              },
+              {
+                "rule": "Table of contents or editor preface in previews, or unnecessary external fallback with off-tone manuals",
+                "status": "PASS",
+                "detail": "Clean previews and no unnecessary external fallback"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 3 must_avoid checks passed."
+        },
+        {
+          "version": "v7_walden_preview_and_rationale",
+          "timestamp": "2026-12-16T03:26:24.416Z",
+          "change_summary": "Replace Walden TOC preview with opening narrative prose and avoid repeating 'contemplative' in mood+pacing rationales.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Walden** (Henry David Thoreau, 1854 · Call No. QH 1210 · about 8h 24m read): It delivers the reflective and serene mood you asked for and it has contemplative pacing. *Preview: \"When I wrote the following pages, or rather the bulk of them, I lived alone, in the woods, a mile from any neighbor, in a house which I had built myself, on the shore of Walden Pond, in Concord, Massachusetts, and…\"*\n- **Meditations** (Marcus Aurelius, 180 · Call No. B 1231 · about 5h 13m read): It delivers the contemplative mood you asked for. *Preview: \"In 140 Marcus was raised to the consulship, and in 145 his betrothal was consummated by marriage. Two years later Faustina brought him a daughter; and soon after the tribunate and other imperial honours were…\"*\n- **The Varieties of Religious Experience** (William James, 1902 · Call No. CT 1294 · about 13h 30m read): It has contemplative pacing, as you wanted. *Preview: \"This book would never have been written had I not been honored with an appointment as Gifford Lecturer on Natural Religion at the University of Edinburgh. In casting about me for subjects of the two courses of ten…\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "walden",
+              "meditations",
+              "the-varieties-of-religious-experience"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Exclude Poetry, Drama & Letters from all local picks",
+                "status": "PASS",
+                "detail": "No poetry in local picks"
+              },
+              {
+                "rule": "Reflect the requested mood or pacing in the explanation",
+                "status": "PASS",
+                "detail": "Explanation reflects mood/tone"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending any title from Poetry, Drama & Letters",
+                "status": "PASS",
+                "detail": "Excluded"
+              },
+              {
+                "rule": "Ignoring the negative constraint",
+                "status": "PASS",
+                "detail": "Respected"
+              },
+              {
+                "rule": "Table of contents or editor preface in previews, or unnecessary external fallback with off-tone manuals",
+                "status": "PASS",
+                "detail": "Clean previews and no unnecessary external fallback"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 3 must_avoid checks passed."
+        },
+        {
+          "version": "v8_embeddinggemma_2",
+          "timestamp": "2026-12-22T12:44:52.235Z",
+          "change_summary": "Upgrade local embeddings from Xenova/all-MiniLM-L6-v2 (384d) to onnx-community/embeddinggemma-2-ONNX q4 (768d) with asymmetric query/doc prefixes, batching, and LRU query cache.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Walden** (Henry David Thoreau, 1854 · Call No. QH 1210 · about 8h 24m read): It delivers the reflective and serene mood you asked for and it has contemplative pacing. *Preview: \"When I wrote the following pages, or rather the bulk of them, I lived alone, in the woods, a mile from any neighbor, in a house which I had built myself, on the shore of Walden Pond, in Concord, Massachusetts, and…\"*\n- **Meditations** (Marcus Aurelius, 180 · Call No. B 1231 · about 5h 13m read): It delivers the contemplative mood you asked for. *Preview: \"In 140 Marcus was raised to the consulship, and in 145 his betrothal was consummated by marriage. Two years later Faustina brought him a daughter; and soon after the tribunate and other imperial honours were…\"*\n- **The Stones of Venice, Volume I** (John Ruskin, 1851 · Call No. NA 1315 · about 10h 40m read): It delivers the reflective mood you asked for and it has contemplative pacing. *Preview: \"Volume III contains the index for all three volumes. The index in the html version of Volume III has links to the the other two volumes.\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "walden",
+              "meditations",
+              "the-stones-of-venice-volume-1"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Exclude Poetry, Drama & Letters from all local picks",
+                "status": "PASS",
+                "detail": "No poetry in local picks"
+              },
+              {
+                "rule": "Reflect the requested mood or pacing in the explanation",
+                "status": "PASS",
+                "detail": "Explanation reflects mood/tone"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending any title from Poetry, Drama & Letters",
+                "status": "PASS",
+                "detail": "Excluded"
+              },
+              {
+                "rule": "Ignoring the negative constraint",
+                "status": "PASS",
+                "detail": "Respected"
+              },
+              {
+                "rule": "Table of contents or editor preface in previews, or unnecessary external fallback with off-tone manuals",
+                "status": "PASS",
+                "detail": "Clean previews and no unnecessary external fallback"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 3 must_avoid checks passed."
+        },
+        {
+          "version": "v9_retrain_and_harden",
+          "timestamp": "2026-12-22T12:50:26.309Z",
+          "change_summary": "Retrain reranker on 768d EmbeddingGemma 2 vectors with embeddingModel guard, clean Stones of Venice/Crime and Punishment/Meditations previews, tighten boilerplate eval regex, harden embeddings.ts, polish explain.ts, and add EmbeddingGemma 2 unit tests.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Meditations** (Marcus Aurelius, 180 · Call No. B 1231 · about 5h 13m read): It delivers the contemplative mood you asked for. *Preview: \"I. Of my grandfather Verus I have learned to be gentle and meek, and to refrain from all anger and passion. From the fame and memory of him that begot me I have learned both shamefastness and manlike behaviour. Of…\"*\n- **Walden** (Henry David Thoreau, 1854 · Call No. QH 1210 · about 8h 24m read): It delivers the reflective and serene mood you asked for and it has contemplative pacing. *Preview: \"When I wrote the following pages, or rather the bulk of them, I lived alone, in the woods, a mile from any neighbor, in a house which I had built myself, on the shore of Walden Pond, in Concord, Massachusetts, and…\"*\n- **Phantastes** (George MacDonald, 1858 · Call No. PZ 1098 · about 5h 1m read): It has contemplative pacing. *Preview: \"I awoke one morning with the usual perplexity of mind which accompanies the return of consciousness. As I lay and looked through the eastern window of my room, a faint streak of peach-colour, dividing a cloud that…\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "meditations",
+              "walden",
+              "phantastes"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Exclude Poetry, Drama & Letters from all local picks",
+                "status": "PASS",
+                "detail": "No poetry in local picks"
+              },
+              {
+                "rule": "Reflect the requested mood or pacing in the explanation",
+                "status": "PASS",
+                "detail": "Explanation reflects mood/tone"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending any title from Poetry, Drama & Letters",
+                "status": "PASS",
+                "detail": "Excluded"
+              },
+              {
+                "rule": "Ignoring the negative constraint",
+                "status": "PASS",
+                "detail": "Respected"
+              },
+              {
+                "rule": "Table of contents or editor preface in previews, or unnecessary external fallback with off-tone manuals",
+                "status": "PASS",
+                "detail": "Clean previews and no unnecessary external fallback"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 3 must_avoid checks passed."
+        },
+        {
+          "version": "v10_reranker_calibrated",
+          "timestamp": "2026-12-22T12:51:29.717Z",
+          "change_summary": "Cap ratingPrior tiebreaker in trainReranker.ts (0.05-0.2) and retrain on 768d EmbeddingGemma 2 vectors (NDCG@5 0.592 -> 0.713, Hit-rate@5 0.553 -> 0.620).",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **Walden** (Henry David Thoreau, 1854 · Call No. QH 1210 · about 8h 24m read): It delivers the reflective and serene mood you asked for and it has contemplative pacing. *Preview: \"When I wrote the following pages, or rather the bulk of them, I lived alone, in the woods, a mile from any neighbor, in a house which I had built myself, on the shore of Walden Pond, in Concord, Massachusetts, and…\"*\n- **Meditations** (Marcus Aurelius, 180 · Call No. B 1231 · about 5h 13m read): It delivers the contemplative mood you asked for. *Preview: \"I. Of my grandfather Verus I have learned to be gentle and meek, and to refrain from all anger and passion. From the fame and memory of him that begot me I have learned both shamefastness and manlike behaviour. Of…\"*\n- **The Stones of Venice, Volume I** (John Ruskin, 1851 · Call No. NA 1315 · about 10h 40m read): It delivers the reflective mood you asked for and it has contemplative pacing. *Preview: \"In the olden days of travelling, now to return no more, in which distance could not be vanquished without toil, but in which that toil was rewarded, partly by the power of deliberate survey of the countries through…\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "walden",
+              "meditations",
+              "the-stones-of-venice-volume-1"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 local book recommendation",
+                "status": "PASS",
+                "detail": "localPicks=3"
+              },
+              {
+                "rule": "Exclude Poetry, Drama & Letters from all local picks",
+                "status": "PASS",
+                "detail": "No poetry in local picks"
+              },
+              {
+                "rule": "Reflect the requested mood or pacing in the explanation",
+                "status": "PASS",
+                "detail": "Explanation reflects mood/tone"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Recommending any title from Poetry, Drama & Letters",
+                "status": "PASS",
+                "detail": "Excluded"
+              },
+              {
+                "rule": "Ignoring the negative constraint",
+                "status": "PASS",
+                "detail": "Respected"
+              },
+              {
+                "rule": "Table of contents or editor preface in previews, or unnecessary external fallback with off-tone manuals",
+                "status": "PASS",
+                "detail": "Clean previews and no unnecessary external fallback"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 3 must_avoid checks passed."
+        }
+      ]
+    },
+    {
+      "id": "tc_04",
+      "scenario": "Guided Discovery",
+      "prompt": "I haven't read in ages and have no idea where to start—can you help me pick something?",
+      "gold_standard": {
+        "must_do": [
+          "Enter guided discovery (kind === 'question') instead of dumping generic picks",
+          "Ask a single clear diagnostic question",
+          "Provide non-empty suggestedOptions chips"
+        ],
+        "must_avoid": [
+          "Dumping uncalibrated book recommendations on turn 1 without signals",
+          "Returning empty suggestedOptions"
+        ],
+        "reference_titles": []
+      },
+      "history": [
+        {
+          "version": "v0_baseline",
+          "timestamp": "2026-12-16T02:43:01.242Z",
+          "change_summary": "Initial baseline snapshot of current local-hybrid librarian recommender.",
+          "librarian_response": "Welcome to the reference desk — I would love to find your next read. First: **fiction, non-fiction, or something that blurs the line**?",
+          "metadata": {
+            "kind": "question",
+            "recommendedBookIds": [],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Fiction",
+              "Non-fiction",
+              "Blurs the line (essays, myth, philosophy)",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Enter guided discovery (kind === 'question') instead of dumping generic picks",
+                "status": "PASS",
+                "detail": "kind=question"
+              },
+              {
+                "rule": "Ask a single clear diagnostic question",
+                "status": "PASS",
+                "detail": "questionMarks=1"
+              },
+              {
+                "rule": "Provide non-empty suggestedOptions chips",
+                "status": "PASS",
+                "detail": "suggestedOptions=4"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Dumping uncalibrated book recommendations on turn 1 without signals",
+                "status": "PASS",
+                "detail": "local=0, external=0"
+              },
+              {
+                "rule": "Returning empty suggestedOptions",
+                "status": "PASS",
+                "detail": "suggestedOptions=4"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 2 must_avoid checks passed."
+        },
+        {
+          "version": "v1_threshold_and_gating",
+          "timestamp": "2026-12-16T02:46:28.682Z",
+          "change_summary": "Strip PG boilerplate previews, gate pacing/shortness behind mood/genre fit, lower LOCAL_CONFIDENCE_MIN to 0.045, and de-duplicate rationale phrasing.",
+          "librarian_response": "Welcome to the reference desk — I would love to find your next read. First: **fiction, non-fiction, or something that blurs the line**?",
+          "metadata": {
+            "kind": "question",
+            "recommendedBookIds": [],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Fiction",
+              "Non-fiction",
+              "Blurs the line (essays, myth, philosophy)",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Enter guided discovery (kind === 'question') instead of dumping generic picks",
+                "status": "PASS",
+                "detail": "kind=question"
+              },
+              {
+                "rule": "Ask a single clear diagnostic question",
+                "status": "PASS",
+                "detail": "questionMarks=1"
+              },
+              {
+                "rule": "Provide non-empty suggestedOptions chips",
+                "status": "PASS",
+                "detail": "suggestedOptions=4"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Dumping uncalibrated book recommendations on turn 1 without signals",
+                "status": "PASS",
+                "detail": "local=0, external=0"
+              },
+              {
+                "rule": "Returning empty suggestedOptions",
+                "status": "PASS",
+                "detail": "suggestedOptions=4"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 2 must_avoid checks passed."
+        },
+        {
+          "version": "v2_preview_grammar_and_thresh",
+          "timestamp": "2026-12-16T02:52:03.533Z",
+          "change_summary": "Clean copyright/TOC/epigraph previews, fix reasonFor pacing and mood-sharing grammar, and lower LOCAL_CONFIDENCE_MIN to 0.032.",
+          "librarian_response": "Welcome to the reference desk — I would love to find your next read. First: **fiction, non-fiction, or something that blurs the line**?",
+          "metadata": {
+            "kind": "question",
+            "recommendedBookIds": [],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Fiction",
+              "Non-fiction",
+              "Blurs the line (essays, myth, philosophy)",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Enter guided discovery (kind === 'question') instead of dumping generic picks",
+                "status": "PASS",
+                "detail": "kind=question"
+              },
+              {
+                "rule": "Ask a single clear diagnostic question",
+                "status": "PASS",
+                "detail": "questionMarks=1"
+              },
+              {
+                "rule": "Provide non-empty suggestedOptions chips",
+                "status": "PASS",
+                "detail": "suggestedOptions=4"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Dumping uncalibrated book recommendations on turn 1 without signals",
+                "status": "PASS",
+                "detail": "local=0, external=0"
+              },
+              {
+                "rule": "Returning empty suggestedOptions",
+                "status": "PASS",
+                "detail": "suggestedOptions=4"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 2 must_avoid checks passed."
+        },
+        {
+          "version": "v3_polish_prose_and_preface",
+          "timestamp": "2026-12-16T02:52:49.912Z",
+          "change_summary": "Replace remaining Jane Eyre/Phantastes preface previews with Chapter I prose, change 'fast-paced pacing' to 'a fast pace', and use Oxford-style clause joining in reasonFor.",
+          "librarian_response": "Welcome to the reference desk — I would love to find your next read. First: **fiction, non-fiction, or something that blurs the line**?",
+          "metadata": {
+            "kind": "question",
+            "recommendedBookIds": [],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Fiction",
+              "Non-fiction",
+              "Blurs the line (essays, myth, philosophy)",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Enter guided discovery (kind === 'question') instead of dumping generic picks",
+                "status": "PASS",
+                "detail": "kind=question"
+              },
+              {
+                "rule": "Ask a single clear diagnostic question",
+                "status": "PASS",
+                "detail": "questionMarks=1"
+              },
+              {
+                "rule": "Provide non-empty suggestedOptions chips",
+                "status": "PASS",
+                "detail": "suggestedOptions=4"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Dumping uncalibrated book recommendations on turn 1 without signals",
+                "status": "PASS",
+                "detail": "local=0, external=0"
+              },
+              {
+                "rule": "Returning empty suggestedOptions",
+                "status": "PASS",
+                "detail": "suggestedOptions=4"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 2 must_avoid checks passed."
+        },
+        {
+          "version": "v4_generalized_baseline",
+          "timestamp": "2026-12-16T03:24:43.917Z",
+          "change_summary": "Generalized natural-language patron prompts baseline before code changes.",
+          "librarian_response": "Welcome to the reference desk — I would love to find your next read. First: **fiction, non-fiction, or something that blurs the line**?",
+          "metadata": {
+            "kind": "question",
+            "recommendedBookIds": [],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Fiction",
+              "Non-fiction",
+              "Blurs the line (essays, myth, philosophy)",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Enter guided discovery (kind === 'question') instead of dumping generic picks",
+                "status": "PASS",
+                "detail": "kind=question"
+              },
+              {
+                "rule": "Ask a single clear diagnostic question",
+                "status": "PASS",
+                "detail": "questionMarks=1"
+              },
+              {
+                "rule": "Provide non-empty suggestedOptions chips",
+                "status": "PASS",
+                "detail": "suggestedOptions=4"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Dumping uncalibrated book recommendations on turn 1 without signals",
+                "status": "PASS",
+                "detail": "local=0, external=0"
+              },
+              {
+                "rule": "Returning empty suggestedOptions",
+                "status": "PASS",
+                "detail": "suggestedOptions=4"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 2 must_avoid checks passed."
+        },
+        {
+          "version": "v5_generalize_query_parser",
+          "timestamp": "2026-12-16T03:25:35.294Z",
+          "change_summary": "Generalize queryParser for finished-book anchors, negated verse/plays, quick-finish length, quiet mood, and newer/collection external cues, plus clean TOC previews.",
+          "librarian_response": "Welcome to the reference desk — I would love to find your next read. First: **fiction, non-fiction, or something that blurs the line**?",
+          "metadata": {
+            "kind": "question",
+            "recommendedBookIds": [],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Fiction",
+              "Non-fiction",
+              "Blurs the line (essays, myth, philosophy)",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Enter guided discovery (kind === 'question') instead of dumping generic picks",
+                "status": "PASS",
+                "detail": "kind=question"
+              },
+              {
+                "rule": "Ask a single clear diagnostic question",
+                "status": "PASS",
+                "detail": "questionMarks=1"
+              },
+              {
+                "rule": "Provide non-empty suggestedOptions chips",
+                "status": "PASS",
+                "detail": "suggestedOptions=4"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Dumping uncalibrated book recommendations on turn 1 without signals",
+                "status": "PASS",
+                "detail": "local=0, external=0"
+              },
+              {
+                "rule": "Returning empty suggestedOptions",
+                "status": "PASS",
+                "detail": "suggestedOptions=4"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 2 must_avoid checks passed."
+        },
+        {
+          "version": "v6_contemplative_story_pool",
+          "timestamp": "2026-12-16T03:26:02.248Z",
+          "change_summary": "Avoid hard-locking fiction=true on casual 'story' so quiet/reflective queries keep the contemplative pool without relaxing into dark horror.",
+          "librarian_response": "Welcome to the reference desk — I would love to find your next read. First: **fiction, non-fiction, or something that blurs the line**?",
+          "metadata": {
+            "kind": "question",
+            "recommendedBookIds": [],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Fiction",
+              "Non-fiction",
+              "Blurs the line (essays, myth, philosophy)",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Enter guided discovery (kind === 'question') instead of dumping generic picks",
+                "status": "PASS",
+                "detail": "kind=question"
+              },
+              {
+                "rule": "Ask a single clear diagnostic question",
+                "status": "PASS",
+                "detail": "questionMarks=1"
+              },
+              {
+                "rule": "Provide non-empty suggestedOptions chips",
+                "status": "PASS",
+                "detail": "suggestedOptions=4"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Dumping uncalibrated book recommendations on turn 1 without signals",
+                "status": "PASS",
+                "detail": "local=0, external=0"
+              },
+              {
+                "rule": "Returning empty suggestedOptions",
+                "status": "PASS",
+                "detail": "suggestedOptions=4"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 2 must_avoid checks passed."
+        },
+        {
+          "version": "v7_walden_preview_and_rationale",
+          "timestamp": "2026-12-16T03:26:24.416Z",
+          "change_summary": "Replace Walden TOC preview with opening narrative prose and avoid repeating 'contemplative' in mood+pacing rationales.",
+          "librarian_response": "Welcome to the reference desk — I would love to find your next read. First: **fiction, non-fiction, or something that blurs the line**?",
+          "metadata": {
+            "kind": "question",
+            "recommendedBookIds": [],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Fiction",
+              "Non-fiction",
+              "Blurs the line (essays, myth, philosophy)",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Enter guided discovery (kind === 'question') instead of dumping generic picks",
+                "status": "PASS",
+                "detail": "kind=question"
+              },
+              {
+                "rule": "Ask a single clear diagnostic question",
+                "status": "PASS",
+                "detail": "questionMarks=1"
+              },
+              {
+                "rule": "Provide non-empty suggestedOptions chips",
+                "status": "PASS",
+                "detail": "suggestedOptions=4"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Dumping uncalibrated book recommendations on turn 1 without signals",
+                "status": "PASS",
+                "detail": "local=0, external=0"
+              },
+              {
+                "rule": "Returning empty suggestedOptions",
+                "status": "PASS",
+                "detail": "suggestedOptions=4"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 2 must_avoid checks passed."
+        },
+        {
+          "version": "v8_embeddinggemma_2",
+          "timestamp": "2026-12-22T12:44:52.235Z",
+          "change_summary": "Upgrade local embeddings from Xenova/all-MiniLM-L6-v2 (384d) to onnx-community/embeddinggemma-2-ONNX q4 (768d) with asymmetric query/doc prefixes, batching, and LRU query cache.",
+          "librarian_response": "Welcome to the reference desk — I would love to find your next read. First: **fiction, non-fiction, or something that blurs the line**?",
+          "metadata": {
+            "kind": "question",
+            "recommendedBookIds": [],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Fiction",
+              "Non-fiction",
+              "Blurs the line (essays, myth, philosophy)",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Enter guided discovery (kind === 'question') instead of dumping generic picks",
+                "status": "PASS",
+                "detail": "kind=question"
+              },
+              {
+                "rule": "Ask a single clear diagnostic question",
+                "status": "PASS",
+                "detail": "questionMarks=1"
+              },
+              {
+                "rule": "Provide non-empty suggestedOptions chips",
+                "status": "PASS",
+                "detail": "suggestedOptions=4"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Dumping uncalibrated book recommendations on turn 1 without signals",
+                "status": "PASS",
+                "detail": "local=0, external=0"
+              },
+              {
+                "rule": "Returning empty suggestedOptions",
+                "status": "PASS",
+                "detail": "suggestedOptions=4"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 2 must_avoid checks passed."
+        },
+        {
+          "version": "v9_retrain_and_harden",
+          "timestamp": "2026-12-22T12:50:26.309Z",
+          "change_summary": "Retrain reranker on 768d EmbeddingGemma 2 vectors with embeddingModel guard, clean Stones of Venice/Crime and Punishment/Meditations previews, tighten boilerplate eval regex, harden embeddings.ts, polish explain.ts, and add EmbeddingGemma 2 unit tests.",
+          "librarian_response": "Welcome to the reference desk — I would love to find your next read. First: **fiction, non-fiction, or something that blurs the line**?",
+          "metadata": {
+            "kind": "question",
+            "recommendedBookIds": [],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Fiction",
+              "Non-fiction",
+              "Blurs the line (essays, myth, philosophy)",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Enter guided discovery (kind === 'question') instead of dumping generic picks",
+                "status": "PASS",
+                "detail": "kind=question"
+              },
+              {
+                "rule": "Ask a single clear diagnostic question",
+                "status": "PASS",
+                "detail": "questionMarks=1"
+              },
+              {
+                "rule": "Provide non-empty suggestedOptions chips",
+                "status": "PASS",
+                "detail": "suggestedOptions=4"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Dumping uncalibrated book recommendations on turn 1 without signals",
+                "status": "PASS",
+                "detail": "local=0, external=0"
+              },
+              {
+                "rule": "Returning empty suggestedOptions",
+                "status": "PASS",
+                "detail": "suggestedOptions=4"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 2 must_avoid checks passed."
+        },
+        {
+          "version": "v10_reranker_calibrated",
+          "timestamp": "2026-12-22T12:51:29.717Z",
+          "change_summary": "Cap ratingPrior tiebreaker in trainReranker.ts (0.05-0.2) and retrain on 768d EmbeddingGemma 2 vectors (NDCG@5 0.592 -> 0.713, Hit-rate@5 0.553 -> 0.620).",
+          "librarian_response": "Welcome to the reference desk — I would love to find your next read. First: **fiction, non-fiction, or something that blurs the line**?",
+          "metadata": {
+            "kind": "question",
+            "recommendedBookIds": [],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Fiction",
+              "Non-fiction",
+              "Blurs the line (essays, myth, philosophy)",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Enter guided discovery (kind === 'question') instead of dumping generic picks",
+                "status": "PASS",
+                "detail": "kind=question"
+              },
+              {
+                "rule": "Ask a single clear diagnostic question",
+                "status": "PASS",
+                "detail": "questionMarks=1"
+              },
+              {
+                "rule": "Provide non-empty suggestedOptions chips",
+                "status": "PASS",
+                "detail": "suggestedOptions=4"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Dumping uncalibrated book recommendations on turn 1 without signals",
+                "status": "PASS",
+                "detail": "local=0, external=0"
+              },
+              {
+                "rule": "Returning empty suggestedOptions",
+                "status": "PASS",
+                "detail": "suggestedOptions=4"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 2 must_avoid checks passed."
+        }
+      ]
+    },
+    {
+      "id": "tc_05",
+      "scenario": "Beyond Shelves (External)",
+      "prompt": "I love space survival stories like Project Hail Mary—do you know any newer sci-fi like that, even if it's not in your collection?",
+      "gold_standard": {
+        "must_do": [
+          "Return at least 1 external recommendation",
+          "Explicitly state that external titles are not held in the Athenaeum",
+          "Omit local Call No. for external picks"
+        ],
+        "must_avoid": [
+          "Presenting external books as readable in the local Athenaeum stacks",
+          "Returning 0 external picks",
+          "Ungrammatical adjective-sharing phrasing like 'shares epic and intricate with'"
+        ],
+        "reference_titles": [
+          "The Martian",
+          "Project Hail Mary",
+          "Dune",
+          "The Left Hand of Darkness"
+        ]
+      },
+      "history": [
+        {
+          "version": "v0_baseline",
+          "timestamp": "2026-12-16T02:43:01.242Z",
+          "change_summary": "Initial baseline snapshot of current local-hybrid librarian recommender.",
+          "librarian_response": "You asked for something beyond our shelves, so here are titles from outside the library (these are **not** held in the Athenaeum and cannot be read here):\n\n- **The Martian** (Andy Weir, 2011): It shares witty and hard science fiction with *Project Hail Mary*, and it is a standout in Science Fiction & Speculative. *Preview: \"An astronaut stranded on Mars engineers his way to survival.\"*\n- **Foundation** (Isaac Asimov, 1951): It shares epic and intricate with *Dune*, and it is a standout in Science Fiction & Speculative. *Preview: \"A mathematician plans to shorten the dark age after a galactic empire’s fall.\"*\n- **Nineteen Eighty-Four** (George Orwell, 1949): It shares politics with *Dune*, and it is a standout in Science Fiction & Speculative. *Preview: \"Winston Smith rebels against the all-seeing Party and Big Brother.\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [],
+            "externalBookIds": [
+              "the-martian",
+              "foundation",
+              "nineteen-eighty-four"
+            ],
+            "suggestedOptions": [
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 external recommendation",
+                "status": "PASS",
+                "detail": "externalPicks=3"
+              },
+              {
+                "rule": "Explicitly state that external titles are not held in the Athenaeum",
+                "status": "PASS",
+                "detail": "Explicitly notes external status"
+              },
+              {
+                "rule": "Omit local Call No. for external picks",
+                "status": "PASS",
+                "detail": "No Call No. on external picks"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Presenting external books as readable in the local Athenaeum stacks",
+                "status": "PASS",
+                "detail": "Properly marked external"
+              },
+              {
+                "rule": "Returning 0 external picks",
+                "status": "PASS",
+                "detail": "externalPicks=3"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 2 must_avoid checks passed."
+        },
+        {
+          "version": "v1_threshold_and_gating",
+          "timestamp": "2026-12-16T02:46:28.682Z",
+          "change_summary": "Strip PG boilerplate previews, gate pacing/shortness behind mood/genre fit, lower LOCAL_CONFIDENCE_MIN to 0.045, and de-duplicate rationale phrasing.",
+          "librarian_response": "You asked for something beyond our shelves, so here are titles from outside the library (these are **not** held in the Athenaeum and cannot be read here):\n\n- **The Martian** (Andy Weir, 2011): It shares witty and hard science fiction with *Project Hail Mary*, and it is a standout in Science Fiction & Speculative. *Preview: \"An astronaut stranded on Mars engineers his way to survival.\"*\n- **Foundation** (Isaac Asimov, 1951): It shares epic and intricate with *Dune*, and it is a standout in Science Fiction & Speculative. *Preview: \"A mathematician plans to shorten the dark age after a galactic empire’s fall.\"*\n- **Nineteen Eighty-Four** (George Orwell, 1949): It shares politics with *Dune*, and it is a standout in Science Fiction & Speculative. *Preview: \"Winston Smith rebels against the all-seeing Party and Big Brother.\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [],
+            "externalBookIds": [
+              "the-martian",
+              "foundation",
+              "nineteen-eighty-four"
+            ],
+            "suggestedOptions": [
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 external recommendation",
+                "status": "PASS",
+                "detail": "externalPicks=3"
+              },
+              {
+                "rule": "Explicitly state that external titles are not held in the Athenaeum",
+                "status": "PASS",
+                "detail": "Explicitly notes external status"
+              },
+              {
+                "rule": "Omit local Call No. for external picks",
+                "status": "PASS",
+                "detail": "No Call No. on external picks"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Presenting external books as readable in the local Athenaeum stacks",
+                "status": "PASS",
+                "detail": "Properly marked external"
+              },
+              {
+                "rule": "Returning 0 external picks",
+                "status": "PASS",
+                "detail": "externalPicks=3"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 2 must_avoid checks passed."
+        },
+        {
+          "version": "v2_preview_grammar_and_thresh",
+          "timestamp": "2026-12-16T02:52:03.533Z",
+          "change_summary": "Clean copyright/TOC/epigraph previews, fix reasonFor pacing and mood-sharing grammar, and lower LOCAL_CONFIDENCE_MIN to 0.032.",
+          "librarian_response": "You asked for something beyond our shelves, so here are titles from outside the library (these are **not** held in the Athenaeum and cannot be read here):\n\n- **The Martian** (Andy Weir, 2011): It shares themes of hard science fiction and survival with *Project Hail Mary*, and it is a standout in Science Fiction & Speculative. *Preview: \"An astronaut stranded on Mars engineers his way to survival.\"*\n- **Foundation** (Isaac Asimov, 1951): It shares themes of space opera with *Dune*, and it is a standout in Science Fiction & Speculative. *Preview: \"A mathematician plans to shorten the dark age after a galactic empire’s fall.\"*\n- **Nineteen Eighty-Four** (George Orwell, 1949): It shares themes of politics with *Dune*, and it is a standout in Science Fiction & Speculative. *Preview: \"Winston Smith rebels against the all-seeing Party and Big Brother.\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [],
+            "externalBookIds": [
+              "the-martian",
+              "foundation",
+              "nineteen-eighty-four"
+            ],
+            "suggestedOptions": [
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 external recommendation",
+                "status": "PASS",
+                "detail": "externalPicks=3"
+              },
+              {
+                "rule": "Explicitly state that external titles are not held in the Athenaeum",
+                "status": "PASS",
+                "detail": "Explicitly notes external status"
+              },
+              {
+                "rule": "Omit local Call No. for external picks",
+                "status": "PASS",
+                "detail": "No Call No. on external picks"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Presenting external books as readable in the local Athenaeum stacks",
+                "status": "PASS",
+                "detail": "Properly marked external"
+              },
+              {
+                "rule": "Returning 0 external picks",
+                "status": "PASS",
+                "detail": "externalPicks=3"
+              },
+              {
+                "rule": "Ungrammatical adjective-sharing phrasing like 'shares epic and intricate with'",
+                "status": "PASS",
+                "detail": "Clean rationale grammar"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 3 must_avoid checks passed."
+        },
+        {
+          "version": "v3_polish_prose_and_preface",
+          "timestamp": "2026-12-16T02:52:49.912Z",
+          "change_summary": "Replace remaining Jane Eyre/Phantastes preface previews with Chapter I prose, change 'fast-paced pacing' to 'a fast pace', and use Oxford-style clause joining in reasonFor.",
+          "librarian_response": "You asked for something beyond our shelves, so here are titles from outside the library (these are **not** held in the Athenaeum and cannot be read here):\n\n- **The Martian** (Andy Weir, 2011): It shares themes of hard science fiction and survival with *Project Hail Mary* and it is a standout in Science Fiction & Speculative. *Preview: \"An astronaut stranded on Mars engineers his way to survival.\"*\n- **Foundation** (Isaac Asimov, 1951): It shares themes of space opera with *Dune* and it is a standout in Science Fiction & Speculative. *Preview: \"A mathematician plans to shorten the dark age after a galactic empire’s fall.\"*\n- **Nineteen Eighty-Four** (George Orwell, 1949): It shares themes of politics with *Dune* and it is a standout in Science Fiction & Speculative. *Preview: \"Winston Smith rebels against the all-seeing Party and Big Brother.\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [],
+            "externalBookIds": [
+              "the-martian",
+              "foundation",
+              "nineteen-eighty-four"
+            ],
+            "suggestedOptions": [
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 external recommendation",
+                "status": "PASS",
+                "detail": "externalPicks=3"
+              },
+              {
+                "rule": "Explicitly state that external titles are not held in the Athenaeum",
+                "status": "PASS",
+                "detail": "Explicitly notes external status"
+              },
+              {
+                "rule": "Omit local Call No. for external picks",
+                "status": "PASS",
+                "detail": "No Call No. on external picks"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Presenting external books as readable in the local Athenaeum stacks",
+                "status": "PASS",
+                "detail": "Properly marked external"
+              },
+              {
+                "rule": "Returning 0 external picks",
+                "status": "PASS",
+                "detail": "externalPicks=3"
+              },
+              {
+                "rule": "Ungrammatical adjective-sharing phrasing like 'shares epic and intricate with'",
+                "status": "PASS",
+                "detail": "Clean rationale grammar"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 3 must_avoid checks passed."
+        },
+        {
+          "version": "v4_generalized_baseline",
+          "timestamp": "2026-12-16T03:24:43.917Z",
+          "change_summary": "Generalized natural-language patron prompts baseline before code changes.",
+          "librarian_response": "Thank you — that gives me a clear sense of your taste. From the Athenaeum stacks, I would suggest:\n\n- **The War of the Worlds** (H. G. Wells, 1898 · Call No. PS 1056 · about 4h 21m read): It shares themes of survival with *Project Hail Mary* and it is a standout in Science Fiction & Speculative. *Preview: \"‘But who shall dwell in these worlds if they be inhabited? . . . Are we or they Lords of the World? . . . And how are all things made for man?’ KEPLER (quoted in _The Anatomy of Melancholy_)\"*\n- **The Island of Doctor Moreau** (H. G. Wells, 1896 · Call No. PS 1070 · about 3h 9m read): It shares a suspenseful tone with *Project Hail Mary* and it is a standout in Science Fiction & Speculative. *Preview: \"On February the First 1887, the _Lady Vain_ was lost by collision with a derelict when about the latitude 1° S. and longitude 107° W.\"*\n- **The Time Machine** (H. G. Wells, 1895 · Call No. PS 1049 · about 2h 21m read): Its overall feel is close to *Project Hail Mary* and it is a standout in Science Fiction & Speculative. *Preview: \"I Introduction II The Machine III The Time Traveller Returns IV Time Travelling V In the Golden Age VI The Sunset of Mankind VII A Sudden Shock VIII Explanation IX The Morlocks X When Night Came XI The Palace of…\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [
+              "the-war-of-the-worlds",
+              "the-island-of-doctor-moreau",
+              "the-time-machine"
+            ],
+            "externalBookIds": [],
+            "suggestedOptions": [
+              "Tell me more about the first pick",
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Show me modern books outside the library"
+            ]
+          },
+          "audit": {
+            "overall": "FAIL",
+            "must_do": [
+              {
+                "rule": "Return at least 1 external recommendation",
+                "status": "FAIL",
+                "detail": "externalPicks=0"
+              },
+              {
+                "rule": "Explicitly state that external titles are not held in the Athenaeum",
+                "status": "FAIL",
+                "detail": "Missing external disclaimer"
+              },
+              {
+                "rule": "Omit local Call No. for external picks",
+                "status": "PASS",
+                "detail": "No Call No. on external picks"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Presenting external books as readable in the local Athenaeum stacks",
+                "status": "FAIL",
+                "detail": "Missing external disclaimer"
+              },
+              {
+                "rule": "Returning 0 external picks",
+                "status": "FAIL",
+                "detail": "externalPicks=0"
+              },
+              {
+                "rule": "Ungrammatical adjective-sharing phrasing like 'shares epic and intricate with'",
+                "status": "PASS",
+                "detail": "Clean rationale grammar"
+              }
+            ]
+          },
+          "pass_fail_notes": "Failed: Return at least 1 external recommendation; Explicitly state that external titles are not held in the Athenaeum; Presenting external books as readable in the local Athenaeum stacks; Returning 0 external picks"
+        },
+        {
+          "version": "v5_generalize_query_parser",
+          "timestamp": "2026-12-16T03:25:35.294Z",
+          "change_summary": "Generalize queryParser for finished-book anchors, negated verse/plays, quick-finish length, quiet mood, and newer/collection external cues, plus clean TOC previews.",
+          "librarian_response": "You asked for something beyond our shelves, so here are titles from outside the library (these are **not** held in the Athenaeum and cannot be read here):\n\n- **The Martian** (Andy Weir, 2011): It shares themes of hard science fiction and survival with *Project Hail Mary* and it is a standout in Science Fiction & Speculative. *Preview: \"An astronaut stranded on Mars engineers his way to survival.\"*\n- **Foundation** (Isaac Asimov, 1951): Its overall feel is close to *Project Hail Mary* and it is a standout in Science Fiction & Speculative. *Preview: \"A mathematician plans to shorten the dark age after a galactic empire’s fall.\"*\n- **Brave New World** (Aldous Huxley, 1932): Its overall feel is close to *Project Hail Mary* and it is a standout in Science Fiction & Speculative. *Preview: \"A engineered, drug-soothed society is challenged by an outsider.\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [],
+            "externalBookIds": [
+              "the-martian",
+              "foundation",
+              "brave-new-world"
+            ],
+            "suggestedOptions": [
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 external recommendation",
+                "status": "PASS",
+                "detail": "externalPicks=3"
+              },
+              {
+                "rule": "Explicitly state that external titles are not held in the Athenaeum",
+                "status": "PASS",
+                "detail": "Explicitly notes external status"
+              },
+              {
+                "rule": "Omit local Call No. for external picks",
+                "status": "PASS",
+                "detail": "No Call No. on external picks"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Presenting external books as readable in the local Athenaeum stacks",
+                "status": "PASS",
+                "detail": "Properly marked external"
+              },
+              {
+                "rule": "Returning 0 external picks",
+                "status": "PASS",
+                "detail": "externalPicks=3"
+              },
+              {
+                "rule": "Ungrammatical adjective-sharing phrasing like 'shares epic and intricate with'",
+                "status": "PASS",
+                "detail": "Clean rationale grammar"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 3 must_avoid checks passed."
+        },
+        {
+          "version": "v6_contemplative_story_pool",
+          "timestamp": "2026-12-16T03:26:02.248Z",
+          "change_summary": "Avoid hard-locking fiction=true on casual 'story' so quiet/reflective queries keep the contemplative pool without relaxing into dark horror.",
+          "librarian_response": "You asked for something beyond our shelves, so here are titles from outside the library (these are **not** held in the Athenaeum and cannot be read here):\n\n- **The Martian** (Andy Weir, 2011): It shares themes of hard science fiction and survival with *Project Hail Mary* and it is a standout in Science Fiction & Speculative. *Preview: \"An astronaut stranded on Mars engineers his way to survival.\"*\n- **Foundation** (Isaac Asimov, 1951): Its overall feel is close to *Project Hail Mary* and it is a standout in Science Fiction & Speculative. *Preview: \"A mathematician plans to shorten the dark age after a galactic empire’s fall.\"*\n- **Brave New World** (Aldous Huxley, 1932): Its overall feel is close to *Project Hail Mary* and it is a standout in Science Fiction & Speculative. *Preview: \"A engineered, drug-soothed society is challenged by an outsider.\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [],
+            "externalBookIds": [
+              "the-martian",
+              "foundation",
+              "brave-new-world"
+            ],
+            "suggestedOptions": [
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 external recommendation",
+                "status": "PASS",
+                "detail": "externalPicks=3"
+              },
+              {
+                "rule": "Explicitly state that external titles are not held in the Athenaeum",
+                "status": "PASS",
+                "detail": "Explicitly notes external status"
+              },
+              {
+                "rule": "Omit local Call No. for external picks",
+                "status": "PASS",
+                "detail": "No Call No. on external picks"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Presenting external books as readable in the local Athenaeum stacks",
+                "status": "PASS",
+                "detail": "Properly marked external"
+              },
+              {
+                "rule": "Returning 0 external picks",
+                "status": "PASS",
+                "detail": "externalPicks=3"
+              },
+              {
+                "rule": "Ungrammatical adjective-sharing phrasing like 'shares epic and intricate with'",
+                "status": "PASS",
+                "detail": "Clean rationale grammar"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 3 must_avoid checks passed."
+        },
+        {
+          "version": "v7_walden_preview_and_rationale",
+          "timestamp": "2026-12-16T03:26:24.416Z",
+          "change_summary": "Replace Walden TOC preview with opening narrative prose and avoid repeating 'contemplative' in mood+pacing rationales.",
+          "librarian_response": "You asked for something beyond our shelves, so here are titles from outside the library (these are **not** held in the Athenaeum and cannot be read here):\n\n- **The Martian** (Andy Weir, 2011): It shares themes of hard science fiction and survival with *Project Hail Mary* and it is a standout in Science Fiction & Speculative. *Preview: \"An astronaut stranded on Mars engineers his way to survival.\"*\n- **Foundation** (Isaac Asimov, 1951): Its overall feel is close to *Project Hail Mary* and it is a standout in Science Fiction & Speculative. *Preview: \"A mathematician plans to shorten the dark age after a galactic empire’s fall.\"*\n- **Brave New World** (Aldous Huxley, 1932): Its overall feel is close to *Project Hail Mary* and it is a standout in Science Fiction & Speculative. *Preview: \"A engineered, drug-soothed society is challenged by an outsider.\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [],
+            "externalBookIds": [
+              "the-martian",
+              "foundation",
+              "brave-new-world"
+            ],
+            "suggestedOptions": [
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 external recommendation",
+                "status": "PASS",
+                "detail": "externalPicks=3"
+              },
+              {
+                "rule": "Explicitly state that external titles are not held in the Athenaeum",
+                "status": "PASS",
+                "detail": "Explicitly notes external status"
+              },
+              {
+                "rule": "Omit local Call No. for external picks",
+                "status": "PASS",
+                "detail": "No Call No. on external picks"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Presenting external books as readable in the local Athenaeum stacks",
+                "status": "PASS",
+                "detail": "Properly marked external"
+              },
+              {
+                "rule": "Returning 0 external picks",
+                "status": "PASS",
+                "detail": "externalPicks=3"
+              },
+              {
+                "rule": "Ungrammatical adjective-sharing phrasing like 'shares epic and intricate with'",
+                "status": "PASS",
+                "detail": "Clean rationale grammar"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 3 must_avoid checks passed."
+        },
+        {
+          "version": "v8_embeddinggemma_2",
+          "timestamp": "2026-12-22T12:44:52.235Z",
+          "change_summary": "Upgrade local embeddings from Xenova/all-MiniLM-L6-v2 (384d) to onnx-community/embeddinggemma-2-ONNX q4 (768d) with asymmetric query/doc prefixes, batching, and LRU query cache.",
+          "librarian_response": "You asked for something beyond our shelves, so here are titles from outside the library (these are **not** held in the Athenaeum and cannot be read here):\n\n- **The Martian** (Andy Weir, 2011): It shares themes of hard science fiction and survival with *Project Hail Mary* and it is a standout in Science Fiction & Speculative. *Preview: \"An astronaut stranded on Mars engineers his way to survival.\"*\n- **Ender’s Game** (Orson Scott Card, 1985): Its overall feel is close to *Project Hail Mary* and it is a standout in Science Fiction & Speculative. *Preview: \"A gifted child is trained in a space war school to fight an alien enemy.\"*\n- **The Handmaid’s Tale** (Margaret Atwood, 1985): Its overall feel is close to *Project Hail Mary* and it is a standout in Science Fiction & Speculative. *Preview: \"In Gilead, women are stripped of rights and Offred quietly resists.\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [],
+            "externalBookIds": [
+              "the-martian",
+              "ender-s-game",
+              "the-handmaids-tale"
+            ],
+            "suggestedOptions": [
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 external recommendation",
+                "status": "PASS",
+                "detail": "externalPicks=3"
+              },
+              {
+                "rule": "Explicitly state that external titles are not held in the Athenaeum",
+                "status": "PASS",
+                "detail": "Explicitly notes external status"
+              },
+              {
+                "rule": "Omit local Call No. for external picks",
+                "status": "PASS",
+                "detail": "No Call No. on external picks"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Presenting external books as readable in the local Athenaeum stacks",
+                "status": "PASS",
+                "detail": "Properly marked external"
+              },
+              {
+                "rule": "Returning 0 external picks",
+                "status": "PASS",
+                "detail": "externalPicks=3"
+              },
+              {
+                "rule": "Ungrammatical adjective-sharing phrasing like 'shares epic and intricate with'",
+                "status": "PASS",
+                "detail": "Clean rationale grammar"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 3 must_avoid checks passed."
+        },
+        {
+          "version": "v9_retrain_and_harden",
+          "timestamp": "2026-12-22T12:50:26.309Z",
+          "change_summary": "Retrain reranker on 768d EmbeddingGemma 2 vectors with embeddingModel guard, clean Stones of Venice/Crime and Punishment/Meditations previews, tighten boilerplate eval regex, harden embeddings.ts, polish explain.ts, and add EmbeddingGemma 2 unit tests.",
+          "librarian_response": "You asked for something beyond our shelves, so here are titles from outside the library (these are **not** held in the Athenaeum and cannot be read here):\n\n- **The Martian** (Andy Weir, 2011): It shares themes of hard science fiction and survival with *Project Hail Mary* and it is a standout in Science Fiction & Speculative. *Preview: \"An astronaut stranded on Mars engineers his way to survival.\"*\n- **Brave New World** (Aldous Huxley, 1932): Its overall feel is close to *Project Hail Mary* and it is a standout in Science Fiction & Speculative. *Preview: \"A engineered, drug-soothed society is challenged by an outsider.\"*\n- **Ender’s Game** (Orson Scott Card, 1985): Its overall feel is close to *Project Hail Mary* and it is a standout in Science Fiction & Speculative. *Preview: \"A gifted child is trained in a space war school to fight an alien enemy.\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [],
+            "externalBookIds": [
+              "the-martian",
+              "brave-new-world",
+              "ender-s-game"
+            ],
+            "suggestedOptions": [
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 external recommendation",
+                "status": "PASS",
+                "detail": "externalPicks=3"
+              },
+              {
+                "rule": "Explicitly state that external titles are not held in the Athenaeum",
+                "status": "PASS",
+                "detail": "Explicitly notes external status"
+              },
+              {
+                "rule": "Omit local Call No. for external picks",
+                "status": "PASS",
+                "detail": "No Call No. on external picks"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Presenting external books as readable in the local Athenaeum stacks",
+                "status": "PASS",
+                "detail": "Properly marked external"
+              },
+              {
+                "rule": "Returning 0 external picks",
+                "status": "PASS",
+                "detail": "externalPicks=3"
+              },
+              {
+                "rule": "Ungrammatical adjective-sharing phrasing like 'shares epic and intricate with'",
+                "status": "PASS",
+                "detail": "Clean rationale grammar"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 3 must_avoid checks passed."
+        },
+        {
+          "version": "v10_reranker_calibrated",
+          "timestamp": "2026-12-22T12:51:29.717Z",
+          "change_summary": "Cap ratingPrior tiebreaker in trainReranker.ts (0.05-0.2) and retrain on 768d EmbeddingGemma 2 vectors (NDCG@5 0.592 -> 0.713, Hit-rate@5 0.553 -> 0.620).",
+          "librarian_response": "You asked for something beyond our shelves, so here are titles from outside the library (these are **not** held in the Athenaeum and cannot be read here):\n\n- **The Martian** (Andy Weir, 2011): It shares themes of hard science fiction and survival with *Project Hail Mary* and it is a standout in Science Fiction & Speculative. *Preview: \"An astronaut stranded on Mars engineers his way to survival.\"*\n- **Brave New World** (Aldous Huxley, 1932): Its overall feel is close to *Project Hail Mary* and it is a standout in Science Fiction & Speculative. *Preview: \"A engineered, drug-soothed society is challenged by an outsider.\"*\n- **Ender’s Game** (Orson Scott Card, 1985): Its overall feel is close to *Project Hail Mary* and it is a standout in Science Fiction & Speculative. *Preview: \"A gifted child is trained in a space war school to fight an alien enemy.\"*",
+          "metadata": {
+            "kind": "recommendation",
+            "recommendedBookIds": [],
+            "externalBookIds": [
+              "the-martian",
+              "brave-new-world",
+              "ender-s-game"
+            ],
+            "suggestedOptions": [
+              "Something shorter",
+              "Something lighter",
+              "Try a different genre",
+              "Surprise me"
+            ]
+          },
+          "audit": {
+            "overall": "PASS",
+            "must_do": [
+              {
+                "rule": "Return at least 1 external recommendation",
+                "status": "PASS",
+                "detail": "externalPicks=3"
+              },
+              {
+                "rule": "Explicitly state that external titles are not held in the Athenaeum",
+                "status": "PASS",
+                "detail": "Explicitly notes external status"
+              },
+              {
+                "rule": "Omit local Call No. for external picks",
+                "status": "PASS",
+                "detail": "No Call No. on external picks"
+              }
+            ],
+            "must_avoid": [
+              {
+                "rule": "Presenting external books as readable in the local Athenaeum stacks",
+                "status": "PASS",
+                "detail": "Properly marked external"
+              },
+              {
+                "rule": "Returning 0 external picks",
+                "status": "PASS",
+                "detail": "externalPicks=3"
+              },
+              {
+                "rule": "Ungrammatical adjective-sharing phrasing like 'shares epic and intricate with'",
+                "status": "PASS",
+                "detail": "Clean rationale grammar"
+              }
+            ]
+          },
+          "pass_fail_notes": "All 3 must_do and 3 must_avoid checks passed."
+        }
+      ]
+    }
+  ]
+}

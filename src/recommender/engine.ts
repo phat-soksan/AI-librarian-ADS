@@ -1,7 +1,7 @@
 import { Bm25Index } from './bm25';
 import { buildItemItemModel, EMPTY_CF, type ItemItemModel } from './collaborative';
 import { ALL_DOCS, DOC_BY_ID, EXTERNAL_DOCS, LOCAL_DOCS } from './docs';
-import { embedText, getDocVector, getDocVibeVector, loadDocVectorsFromDisk, normalize } from './embeddings';
+import { embedQuery, getDocVector, getDocVibeVector, loadDocVectorsFromDisk, normalize } from './embeddings';
 import {
   composeRecommendationReply,
   detailReply,
@@ -19,7 +19,7 @@ import { buildTasteProfile, sparseCosine, tagVector, topTasteTags, type TastePro
 import type { Candidate, Doc, Interaction, ParsedQuery } from './types';
 
 /** Below this reranker probability the best local match is considered a poor fit for the taste. */
-export const LOCAL_CONFIDENCE_MIN = 0.55;
+export const LOCAL_CONFIDENCE_MIN = 0.032;
 
 export interface HistoryTurn {
   role: 'user' | 'librarian';
@@ -139,7 +139,7 @@ export async function gatherCandidates(o: Omit<RankOptions, 'model' | 'k' | 'div
 
   let queryVec: Float32Array | null = null;
   if (text) {
-    queryVec = await embedText(text);
+    queryVec = await embedQuery(text);
   }
   if (seedVecs.length) {
     const mean = new Float32Array(seedVecs[0].length);
@@ -165,7 +165,7 @@ export async function gatherCandidates(o: Omit<RankOptions, 'model' | 'k' | 'div
 
   let hateVec: Float32Array | null = null;
   if (o.parsed.negativeText.trim()) {
-    hateVec = await embedText(o.parsed.negativeText.trim());
+    hateVec = await embedQuery(o.parsed.negativeText.trim());
     if (hateVec && queryVec) {
       const subtracted = new Float32Array(queryVec.length);
       for (let i = 0; i < subtracted.length; i++) {

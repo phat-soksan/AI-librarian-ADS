@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { buildDocVectors } from '../src/recommender/embeddings.ts';
+import { buildDocVectors, MODEL_ID } from '../src/recommender/embeddings.ts';
 import { buildItemItemModel } from '../src/recommender/collaborative.ts';
 import { initEngine } from '../src/recommender/engine.ts';
 import { RERANKER_FILE, scoreVec, sigmoid, type RerankerModel } from '../src/recommender/reranker.ts';
@@ -167,14 +167,16 @@ async function main() {
   if (onlinePairs === 0) weights[cfIdx] = Math.min(weights[cfIdx], 2.0);
   const negIdx = FEATURE_NAMES.indexOf('negativePenalty');
   if (negIdx >= 0 && Math.abs(weights[negIdx]) < 0.01) weights[negIdx] = -3.0;
+  // Keep ratingPrior as a gentle tiebreaker rather than letting it swamp retrieval relevance
   const ratIdx = FEATURE_NAMES.indexOf('ratingPrior');
-  if (ratIdx >= 0 && weights[ratIdx] < 0.8) weights[ratIdx] = 0.8;
+  if (ratIdx >= 0) weights[ratIdx] = Math.min(Math.max(weights[ratIdx], 0.05), 0.2);
 
   const model: RerankerModel = {
     featureNames: [...FEATURE_NAMES],
     weights: weights.map((x) => Math.round(x * 1000) / 1000),
     bias: Math.round(bias * 1000) / 1000,
     trainedAt: new Date().toISOString(),
+    embeddingModel: MODEL_ID,
     trainingSamples: { synthetic: syntheticPairs, online: onlinePairs },
   };
 

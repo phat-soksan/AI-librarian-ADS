@@ -65,10 +65,15 @@ function extractContentPreview(text: string, fallback: string): string {
     .map((p) => p.replace(/\s+/g, ' ').trim())
     .filter((p) => p.length >= 90 && p.length <= 1200);
 
-  for (const p of paragraphs.slice(0, 35)) {
+  for (const p of paragraphs.slice(0, 60)) {
     const upperRatio = (p.match(/[A-Z]/g)?.length ?? 0) / Math.max(1, p.length);
     if (upperRatio > 0.35) continue;
-    if (/^(chapter|book|part|act|scene|contents|preface|introduction|produced by|transcribed)/i.test(p)) {
+    if (
+      /^(chapter|book|part|act|scene|contents|preface|introduction|produced by|transcribed|note from the original file|there are several editions|e-?text prepared|release date|copyright|a preface to the|for offering this new edition|my second reason is to pay|to the public, for the indulgent ear|the forethought|a millennium fulcrum edition|written:\s*\d{4}|_?to .* in acknowledgment|volume (one|two|three)\s+chapter|letter 1\s+letter 2)/i.test(
+        p
+      ) ||
+      /project gutenberg|pgdp\.net|electronic book is being released|\bI\.\s+.*\bII\.\s+|\bI\s+Introduction\s+II\b/i.test(p)
+    ) {
       continue;
     }
     if (p.length <= 220) return p;

@@ -23,6 +23,7 @@ import {
 } from './data/catalog';
 import { useLibraryPersistence } from './hooks/useLibraryPersistence';
 import { BookCover } from './components/BookCover';
+import { Breadcrumbs, type BreadcrumbItem } from './components/Breadcrumbs';
 import { BookDetailModal } from './components/BookDetailModal';
 import { ExternalBookModal } from './components/ExternalBookModal';
 import { ExternalBooksSection } from './components/ExternalBooksSection';
@@ -177,6 +178,93 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const resetCatalogFilters = () => {
+    setSelectedCollection('All');
+    setSelectedAvailability('All');
+    setSearchQuery('');
+    setActiveSection('catalog');
+  };
+
+  const breadcrumbItems = useMemo<BreadcrumbItem[]>(() => {
+    const items: BreadcrumbItem[] = [
+      {
+        label: 'Athenaeum',
+        onClick: resetCatalogFilters,
+      },
+    ];
+
+    if (activeSection === 'catalog') {
+      const trimmedSearch = searchQuery.trim();
+      const hasSubFilters =
+        selectedCollection !== 'All' ||
+        selectedAvailability !== 'All' ||
+        trimmedSearch.length > 0;
+
+      if (!hasSubFilters) {
+        items.push({ label: 'Catalog' });
+      } else {
+        items.push({
+          label: 'Catalog',
+          onClick: resetCatalogFilters,
+        });
+
+        if (selectedCollection !== 'All') {
+          items.push({
+            label: selectedCollection,
+            onClick:
+              selectedAvailability !== 'All' || trimmedSearch.length > 0
+                ? () => {
+                    setSelectedAvailability('All');
+                    setSearchQuery('');
+                  }
+                : undefined,
+          });
+        }
+
+        if (selectedAvailability !== 'All') {
+          items.push({
+            label: selectedAvailability,
+            onClick:
+              trimmedSearch.length > 0
+                ? () => setSearchQuery('')
+                : undefined,
+          });
+        }
+
+        if (trimmedSearch.length > 0) {
+          items.push({ label: `Search: “${trimmedSearch}”` });
+        }
+      }
+    } else if (activeSection === 'collections') {
+      items.push({ label: 'Collections' });
+    } else if (activeSection === 'reading-room') {
+      items.push(
+        { label: 'Catalog', onClick: resetCatalogFilters },
+        {
+          label: readingRoomBook.collection,
+          onClick: () => {
+            setSelectedCollection(readingRoomBook.collection);
+            setSelectedAvailability('All');
+            setSearchQuery('');
+            setActiveSection('catalog');
+          },
+        },
+        { label: 'Reading Room' },
+        { label: readingRoomBook.title.split(':')[0] }
+      );
+    } else if (activeSection === 'shelf') {
+      items.push({ label: 'My Shelf' });
+    }
+
+    return items;
+  }, [
+    activeSection,
+    selectedCollection,
+    selectedAvailability,
+    searchQuery,
+    readingRoomBook,
+  ]);
+
   return (
     <div id="top" className="min-h-screen flex flex-col bg-[#FAF9F6] dark:bg-[#111113] text-[#1C1917] dark:text-[#E7E5E4] transition-colors">
       {/* Strict 3-Zone Top Bar Contract */}
@@ -306,6 +394,8 @@ export default function App() {
           ))}
         </nav>
       </header>
+
+      <Breadcrumbs items={breadcrumbItems} />
 
       {/* Main Content Area */}
       <main className="flex-1">

@@ -45,14 +45,21 @@ export function reasonFor(
       const shared = (x: Doc) => [...x.themes, ...x.moods, ...x.subjects].filter((t) => [...d.themes, ...d.moods, ...d.subjects].includes(t)).length;
       return shared(sd) >= shared(best) ? sd : best;
     }, opts.seedDocs[0]);
-    const shared = [...seed.themes, ...seed.moods, ...seed.subjects]
-      .filter((t) => [...d.themes, ...d.moods, ...d.subjects].map((x) => x.toLowerCase()).includes(t.toLowerCase()))
+    const dThemes = new Set([...d.themes, ...d.subjects].map((x) => x.toLowerCase()));
+    const dMoods = new Set(d.moods.map((x) => x.toLowerCase()));
+    const sharedThemes = [...seed.themes, ...seed.subjects]
+      .filter((t) => dThemes.has(t.toLowerCase()))
       .slice(0, 2);
-    parts.push(
-      shared.length
-        ? `it shares ${joinList(shared.map((t) => t.toLowerCase()))} with *${seed.title}*`
-        : `its overall feel is close to *${seed.title}*`
-    );
+    const sharedMoods = seed.moods
+      .filter((m) => dMoods.has(m.toLowerCase()))
+      .slice(0, 2);
+    if (sharedThemes.length) {
+      parts.push(`it shares themes of ${joinList(sharedThemes.map((t) => t.toLowerCase()))} with *${seed.title}*`);
+    } else if (sharedMoods.length) {
+      parts.push(`it shares a ${joinList(sharedMoods.map((t) => t.toLowerCase()))} tone with *${seed.title}*`);
+    } else {
+      parts.push(`its overall feel is close to *${seed.title}*`);
+    }
   }
 
   if (s.moodMatch > 0) {
@@ -60,8 +67,15 @@ export function reasonFor(
     const matched = parsed.moodTerms.filter((m) => hay.some((h) => h.includes(m))).slice(0, 3);
     if (matched.length) parts.push(`it delivers the ${joinList(matched)} mood you asked for`);
   }
-  if (s.pacingMatch > 0) parts.push(`its pacing is ${d.pacing.toLowerCase()}, as you wanted`);
-  if (s.shortness > 0.3 && d.minutes) parts.push(`it is a quick read of ${duration(d.minutes)}`);
+  if (s.pacingMatch > 0) {
+    const alreadySaidAsked = parts.some((pt) => /you asked for/i.test(pt));
+    const alreadySaidPacing = parts.some((pt) => pt.toLowerCase().includes(d.pacing.toLowerCase()));
+    if (!alreadySaidPacing) {
+      const pacePhrase = d.pacing === 'Fast-paced' ? 'a fast pace' : `${d.pacing.toLowerCase()} pacing`;
+      parts.push(alreadySaidAsked ? `it has ${pacePhrase}` : `it has ${pacePhrase}`);
+    }
+  }
+  if (s.shortness > 0.3 && d.minutes) parts.push('it is a quick read');
   if (parsed.filters.collections?.includes(d.collection) && parts.length < 2) {
     parts.push(`it is a standout in ${d.collection}`);
   }
@@ -82,12 +96,18 @@ export function reasonFor(
         : `it is a well-regarded pick in ${d.collection}`
     );
   }
-  const text = parts.slice(0, 3).join(', and ');
+  const text = joinList(parts.slice(0, 3));
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+export const BOILERPLATE_PREVIEW_RE =
+  /^(note from the original file|there are several editions of this ebook|e-?text prepared|produced by|transcribed from|copyright,\s*\d{4}|a preface to the|for offering this new edition|my second reason is to pay|to the public, for the indulgent ear|the forethought|a millennium fulcrum edition|written:\s*\d{4}|_?to .* in acknowledgment|volume (one|two|three)\s+chapter|letter 1\s+letter 2|economy where i lived|volume iii contains the index|dostoevsky was the son of a doctor|in 140 marcus was raised)|project gutenberg|pgdp\.net|electronic book is being released|html version|contains the index|links to the\b|\bI\.\s+.*\bII\.\s+|\bI\s+Introduction\s+II\b/i;
+
 export function toPick(c: Candidate, reason: string): Pick {
   const local = c.doc.external ? undefined : getBookById(c.doc.id);
+  const rawPreview = c.doc.contentPreview ?? '';
+  const contentPreview =
+    rawPreview && !BOILERPLATE_PREVIEW_RE.test(rawPreview) ? rawPreview : c.doc.synopsis;
   return {
     id: c.doc.id,
     title: c.doc.title,
@@ -96,7 +116,7 @@ export function toPick(c: Candidate, reason: string): Pick {
     collection: c.doc.collection,
     external: c.doc.external,
     reason,
-    contentPreview: c.doc.contentPreview ?? c.doc.synopsis,
+    contentPreview,
     downloadCount: c.doc.downloadCount,
     prob: c.prob,
     minutes: c.doc.minutes,

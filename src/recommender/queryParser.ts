@@ -19,7 +19,7 @@ const MOOD_TERMS = [
   'dark', 'warm', 'cozy', 'funny', 'witty', 'romantic', 'lyrical', 'melancholy', 'melancholic', 'atmospheric', 'eerie',
   'scary', 'suspenseful', 'adventurous', 'thought-provoking', 'inspiring', 'calming', 'serene', 'hopeful', 'epic',
   'whimsical', 'tragic', 'intense', 'gothic', 'dreamlike', 'heartfelt', 'moving', 'uplifting', 'sad', 'tense',
-  'playful', 'peaceful', 'bleak', 'passionate', 'clever', 'gripping', 'wondrous', 'reflective', 'haunting',
+  'playful', 'peaceful', 'bleak', 'passionate', 'clever', 'gripping', 'wondrous', 'reflective', 'haunting', 'quiet',
 ];
 
 const MOOD_SYNONYMS: Record<string, string[]> = {
@@ -33,6 +33,7 @@ const MOOD_SYNONYMS: Record<string, string[]> = {
   gripping: ['suspenseful', 'tense', 'thrilling'],
   tense: ['suspenseful', 'tense'],
   calming: ['serene', 'restorative', 'calming'],
+  quiet: ['serene', 'contemplative', 'reflective'],
 };
 
 const RECOMMEND_VERBS = /\b(do you have|have you got|do you carry|books? by|anything by|works by|novels by|in (the|your) library|recommend|suggest|find me|give me|show me|looking for|i want|i['’]?d like|i would like|something|anything|next read|what should i read|good read|page[- ]turner|help me find|similar to|more like|books? like|i (love|loved|like|liked|enjoy|enjoyed)|surprise me|my taste|my mood)\b/;
@@ -98,7 +99,10 @@ export function parseQuery(message: string, ctx: ParseContext): ParsedQuery {
   const titles = mentionedTitles(norm);
   const authorIds = mentionedAuthors(norm);
 
-  const isSeedPhrase = /\b(like|similar to|more of|reminds? me of|if i (liked|loved|enjoyed)|i (loved|liked|enjoyed|adored)|fans? of|after reading)\b/.test(lower);
+  const isSeedPhrase =
+    /\b(like|similar to|more of|reminds? me of|if i (liked|loved|enjoyed)|i (loved|liked|enjoyed|adored)|fans? of|after reading|just finished|finished reading|done reading|book hangover|hangover from|nothing else hits)\b/.test(
+      lower
+    );
   const seedIds = isSeedPhrase ? titles : [];
   const lookupIds = isSeedPhrase ? [] : titles;
 
@@ -112,9 +116,10 @@ export function parseQuery(message: string, ctx: ParseContext): ParsedQuery {
   const collections: CollectionName[] = [];
   const excluded: CollectionName[] = [];
 
-  // detect negated genres: "no poetry", "not horror", "without romance"
+  // detect negated genres: "no poetry", "not horror", "without romance", "don't give me verse or plays"
   let genreScan = lower;
-  const negRe = /\b(no|not|without|except|besides|avoid|skip)\s+(?:any\s+)?([a-z-]+(?:\s[a-z]+)?)/g;
+  const negRe =
+    /\b(no|not|without|except|besides|avoid|skip|don't give me|do not give me|don't want|do not want|don't recommend|never)\s+(?:any\s+)?([a-z-]+(?:\s+(?:or|and)\s+[a-z-]+|\s+[a-z-]+){0,3})/g;
   for (const m of lower.matchAll(negRe)) {
     for (const [re, col] of GENRE_PATTERNS) {
       if (re.test(m[2])) {
@@ -130,7 +135,7 @@ export function parseQuery(message: string, ctx: ParseContext): ParsedQuery {
   if (excluded.length) filters.excludeCollections = uniq(excluded);
 
   if (/\bnon-?fiction\b|\bfactual\b|\btrue (stories|story)\b|\bnot (a )?(novel|fiction)\b/.test(lower)) filters.fiction = false;
-  else if (/\bfiction\b|\bnovels?\b|\bstor(y|ies)\b/.test(lower) && !/\bblurs? the line\b/.test(lower)) filters.fiction = true;
+  else if (/\bfiction\b|\bnovels?\b/.test(lower) && !/\bblurs? the line\b/.test(lower)) filters.fiction = true;
 
   let commitment: ParsedQuery['commitment'];
   const hours = lower.match(/\b(?:under|less than|within|below|no more than|max(?:imum)?(?: of)?)\s+(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?)\b/);
@@ -138,7 +143,7 @@ export function parseQuery(message: string, ctx: ParseContext): ParsedQuery {
     const n = Number(hours[1]);
     filters.maxMinutes = /^h/.test(hours[2]) ? n * 60 : n;
     if (filters.maxMinutes <= 240) commitment = 'quick';
-  } else if (/\b(short|quick|brief|fast read|weekend|bite[- ]sized|slim)\b/.test(lower)) {
+  } else if (/\b(short|quick|quickly|brief|fast read|weekend|bite[- ]sized|slim|one sitting)\b/.test(lower)) {
     filters.maxMinutes = 240;
     commitment = 'quick';
   } else if (/\b(massive|world to sink into|8\+ ?hrs|8\+ ?hours|long|epic|doorstop\w*|sprawling|saga)\b/.test(lower) && !/\bepic poem\b/.test(lower)) {
@@ -165,7 +170,9 @@ export function parseQuery(message: string, ctx: ParseContext): ParsedQuery {
   );
 
   const externalRequested =
-    /\b(modern|contemporary|recent|bestsell\w*|outside (of )?(the |your )?library|external|not in (the |your )?library|beyond (the |your )?library|elsewhere|somewhere else|other sources?|newer books?|published (in|after) (19[6-9]\d|20\d\d))\b/.test(lower);
+    /\b(modern|contemporary|recent|newer|bestsell\w*|outside (of )?(the |your )?(library|collection|catalog|catalogue|stacks)|external|not in (the |your )?(library|collection|catalog|catalogue|stacks)|beyond (the |your )?(library|collection|stacks)|elsewhere|somewhere else|other sources?|newer books?|published (in|after) (19[6-9]\d|20\d\d))\b/.test(
+      lower
+    );
 
   const surprise = /\b(surprise me|anything|wildcard|random|something different)\b/.test(lower);
   const differentGenre = /\b(different genre|another genre|something else|change it up|switch genres?)\b/.test(lower);

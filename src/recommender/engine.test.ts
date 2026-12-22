@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import { getBookById } from '../data/catalog.ts';
 import { buildItemItemModel, cfScore, EMPTY_CF } from './collaborative.ts';
+import { ALL_DOCS } from './docs.ts';
+import { dot, formatDocument, formatQuery, MODEL_ID } from './embeddings.ts';
 import { initEngine, recommend } from './engine.ts';
+import { BOILERPLATE_PREVIEW_RE } from './explain.ts';
 import { parseQuery } from './queryParser.ts';
 import { validateRagExplanation } from './ragExplain.ts';
+import { loadReranker } from './reranker.ts';
 import { buildTasteProfile } from './tasteProfile.ts';
 
 initEngine();
@@ -133,4 +139,82 @@ test('star rating weights: 5-star rating outweighs 3-star rating in TasteProfile
   assert.ok(profile);
   assert.ok((profile.weights.get('frankenstein') ?? 0) > (profile.weights.get('walden') ?? 0));
   assert.ok(profile.dislikedIds.has('dracula'), '1-star book should be marked disliked');
+});
+
+test('rationale grammar avoids ", and with ... pacing" and ungrammatical adjective sharing', async () => {
+  const res = await recommend({
+    message: 'Show me modern sci-fi books outside the library like Dune.',
+    history: [],
+    limit: 3,
+  });
+  assert.ok(res.externalPicks.length > 0);
+  for (const p of res.externalPicks) {
+    assert.ok(!/shares (epic|intricate|dark|witty) and /i.test(p.reason), `bad adjective sharing: ${p.reason}`);
+  }
+  const slump = await recommend({
+    message: 'Recommend something fast-paced and suspenseful under 4 hours.',
+    history: [],
+    limit: 3,
+  });
+  assert.ok(!/, and with \S+ pacing|fast-paced pacing/i.test(slump.reply), `bad pacing grammar: ${slump.reply}`);
+});
+
+test('generalized natural-language parsing: finish quickly, just finished anchor, dont give me verse or plays, newer collection', () => {
+  const q1 = parseQuery("I need something fast-paced that I can finish quickly.", { inDiscovery: false });
+  assert.equal(q1.filters.maxMinutes, 240);
+
+  const q2 = parseQuery("I just finished Frankenstein and nothing else hits the same. What should I read next?", { inDiscovery: false });
+  assert.ok(q2.seedIds.includes('frankenstein'), 'should treat Frankenstein as seed');
+  assert.equal(q2.lookupIds.length, 0, 'should not treat finished book as lookup');
+
+  const q3 = parseQuery("I'm looking for a quiet, reflective story—just please don't give me verse or plays.", { inDiscovery: false });
+  assert.ok(q3.filters.excludeCollections?.includes('Poetry, Drama & Letters'), 'should exclude Poetry, Drama & Letters');
+  assert.ok(!q3.filters.collections?.includes('Poetry, Drama & Letters'), 'should not positively select Poetry, Drama & Letters');
+
+  const q5 = parseQuery("Do you know any newer sci-fi like Project Hail Mary, even if it's not in your collection?", { inDiscovery: false });
+  assert.equal(q5.externalRequested, true);
+});
+
+test('quiet reflective story query keeps contemplative pool without relaxing into dark horror', async () => {
+  const res = await recommend({
+    message: "I'm looking for a quiet, reflective story for a rainy afternoon—just please don't give me verse or plays.",
+    history: [],
+    limit: 3,
+  });
+  assert.ok(res.localPicks.length >= 2);
+  for (const p of res.localPicks) {
+    assert.notEqual(p.collection, 'Poetry, Drama & Letters');
+    assert.notEqual(p.id, 'the-island-of-doctor-moreau');
+  }
+});
+
+test('EmbeddingGemma 2 formatting, vector store integrity, and boilerplate guards', () => {
+  assert.equal(formatQuery('dark gothic'), 'task: search result | query: dark gothic');
+  assert.equal(formatQuery('task: search result | query: dark gothic'), 'task: search result | query: dark gothic');
+  assert.equal(formatDocument('A story.', 'Frankenstein'), 'title: Frankenstein | text: A story.');
+  assert.equal(formatDocument('A story.'), 'title: none | text: A story.');
+
+  assert.throws(() => dot(new Float32Array([1, 0]), new Float32Array([1, 0, 0])), /mismatch/i);
+
+  const vecFile = path.resolve(process.cwd(), 'src/recommender/model/doc-embeddings.json');
+  const stored = JSON.parse(fs.readFileSync(vecFile, 'utf8')) as { model: string; vectors: Record<string, { v: number[] }> };
+  assert.equal(stored.model, MODEL_ID);
+  const keys = Object.keys(stored.vectors);
+  assert.equal(keys.length, ALL_DOCS.length * 2, 'should store doc and vibe vector for every book');
+  const sample = stored.vectors[keys[0]].v;
+  assert.equal(sample.length, 768);
+
+  assert.equal(
+    BOILERPLATE_PREVIEW_RE.test('Volume III contains the index for all three volumes. The index in the html version of Volume III has links to the the other two volumes.'),
+    true
+  );
+  assert.equal(
+    BOILERPLATE_PREVIEW_RE.test('On an exceptionally hot evening early in July a young man came out of the garret.'),
+    false
+  );
+
+  const reranker = loadReranker(true);
+  if (reranker.embeddingModel) {
+    assert.equal(reranker.embeddingModel, MODEL_ID);
+  }
 });
