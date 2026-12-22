@@ -72,12 +72,12 @@ const READER_THEMES: Record<
   },
   dark: {
     label: 'Night',
-    surface: 'bg-[#18181B]',
-    text: 'text-[#D4D4D8]',
-    muted: 'text-[#8E8E98]',
-    border: 'border-[#2E2E34]',
-    barBg: 'bg-[#111114]',
-    progressTrack: 'bg-[#2E2E34]',
+    surface: 'bg-[#0D1117]',
+    text: 'text-[#F0F2F5]',
+    muted: 'text-[#A1AAB8]',
+    border: 'border-[#30363D]',
+    barBg: 'bg-[#090C10]',
+    progressTrack: 'bg-[#21262D]',
   },
 };
 
@@ -294,7 +294,7 @@ export function ReadingRoomView({
                   title="Dark Night Mode"
                   className={`px-2.5 py-1.5 text-xs flex items-center gap-1 transition-colors ${
                     themePrefs.readerTheme === 'dark'
-                      ? 'bg-[#27272A] text-white'
+                      ? 'bg-[#1B3B6F] text-white'
                       : `${rt.muted} hover:opacity-80`
                   }`}
                 >

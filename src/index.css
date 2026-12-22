@@ -21,8 +21,22 @@
 
   html.dark {
     background-color: #111113;
-    color: #E7E5E4;
+    color: #F5F5F4;
   }
+
+  /* Ensure dark-mode text is bright and legible across all sections & modals */
+  html.dark .text-stone-900:not([class*="dark:text-"]) { color: #F5F5F4; }
+  html.dark .text-stone-800:not([class*="dark:text-"]) { color: #E7E5E4; }
+  html.dark .text-stone-700:not([class*="dark:text-"]) { color: #D6D3D1; }
+  html.dark .text-stone-600:not([class*="dark:text-"]) { color: #C2BEB9; }
+  html.dark .text-stone-500:not([class*="dark:text-"]) { color: #A8A29E; }
+  html.dark .text-\[\#1B3B6F\]:not([class*="dark:text-"]) { color: #93C5FD; }
+  html.dark .text-\[\#1C4532\]:not([class*="dark:text-"]) { color: #6EE7B7; }
+  html.dark .bg-white:not([class*="dark:bg-"]) { background-color: #1C1C20; }
+  html.dark .border-stone-200:not([class*="dark:border-"]) { border-color: #2E2E34; }
+  html.dark .border-stone-300:not([class*="dark:border-"]) { border-color: #3F3F46; }
+  html.dark .bg-\[\#FAF9F6\]:not([class*="dark:bg-"]) { background-color: #111113; }
+  html.dark .bg-\[\#F2EFE9\]:not([class*="dark:bg-"]) { background-color: #1A1A1E; }
 
   h1, h2, h3, .font-display {
     font-family: var(--font-serif);

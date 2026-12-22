@@ -216,8 +216,8 @@ export function MyShelfView({
               onClick={() => setFilter(key)}
               className={`px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                 filter === key
-                  ? 'bg-white text-stone-900 shadow-xs'
-                  : 'text-stone-600 hover:text-stone-900'
+                  ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-xs'
+                  : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
               }`}
             >
               {label}
@@ -228,13 +228,13 @@ export function MyShelfView({
 
       {/* Empty State */}
       {filteredEntries.length === 0 ? (
-        <div className="bg-white border border-stone-200 p-12 text-center space-y-4">
-          <h2 className="font-serif text-2xl font-semibold text-stone-900">
+        <div className="bg-white dark:bg-[#1C1C20] border border-stone-200 dark:border-stone-800 p-12 text-center space-y-4">
+          <h2 className="font-serif text-2xl font-semibold text-stone-900 dark:text-stone-100">
             {entries.length === 0
               ? 'Your reading shelf is currently empty'
               : 'No volumes match this filter'}
           </h2>
-          <p className="text-sm text-stone-600 max-w-md mx-auto">
+          <p className="text-sm text-stone-600 dark:text-stone-400 max-w-md mx-auto">
             Browse the Athenaeum catalog to borrow editions, save titles for
             study, or ask Clara Vance for curated recommendations.
           </p>
@@ -260,7 +260,7 @@ export function MyShelfView({
             return (
               <article
                 key={book.id}
-                className="bg-white border border-stone-200 p-5 sm:p-6 flex flex-col md:flex-row gap-6"
+                className="bg-white dark:bg-[#1C1C20] border border-stone-200 dark:border-stone-800 p-5 sm:p-6 flex flex-col md:flex-row gap-6"
               >
                 <button
                   type="button"
@@ -273,7 +273,7 @@ export function MyShelfView({
                 <div className="flex-1 min-w-0 flex flex-col justify-between gap-4">
                   <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
                     <div className="min-w-0">
-                      <p className="text-xs text-stone-500 font-mono mb-1">
+                      <p className="text-xs text-stone-500 dark:text-stone-400 font-mono mb-1">
                         {book.callNumber} · {statusLabel}
                       </p>
                       <button
@@ -281,11 +281,11 @@ export function MyShelfView({
                         onClick={() => onInspectBook(book)}
                         className="text-left group"
                       >
-                        <h3 className="font-serif text-2xl font-semibold text-stone-900 group-hover:text-[#1B3B6F] transition-colors">
+                        <h3 className="font-serif text-2xl font-semibold text-stone-900 dark:text-stone-100 group-hover:text-[#1B3B6F] dark:group-hover:text-[#D4A373] transition-colors">
                           {book.title}
                         </h3>
                       </button>
-                      <p className="text-sm text-stone-600 mt-0.5">
+                      <p className="text-sm text-stone-600 dark:text-stone-400 mt-0.5">
                         {book.author} · {book.year}
                       </p>
                     </div>

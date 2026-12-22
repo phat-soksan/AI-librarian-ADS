@@ -27,7 +27,7 @@ function ExternalBookCard({
   const showCover = Boolean(book.coverUrl) && !imageFailed;
 
   return (
-    <article className="group bg-white border border-stone-200 flex flex-col justify-between transition-colors hover:border-stone-400">
+    <article className="group bg-white dark:bg-[#1C1C20] border border-stone-200 dark:border-stone-800 flex flex-col justify-between transition-colors hover:border-stone-400 dark:hover:border-stone-600">
       <div className="p-6 space-y-5">
         <button
           type="button"
@@ -204,7 +204,7 @@ export function ExternalBooksSection({
 
   return (
     <div className="space-y-8">
-      <div className="bg-white border border-stone-200 p-8 sm:p-10 text-center space-y-4">
+      <div className="bg-white dark:bg-[#1C1C20] border border-stone-200 dark:border-stone-800 p-8 sm:p-10 text-center space-y-4">
         <h3 className="font-serif text-2xl font-semibold text-stone-900">
           No matching volumes in the Athenaeum stacks
         </h3>
@@ -264,14 +264,14 @@ export function ExternalBooksSection({
           </div>
 
           {isLoading ? (
-            <div className="bg-white border border-stone-200 p-12 flex flex-col items-center justify-center gap-3 text-stone-600">
+            <div className="bg-white dark:bg-[#1C1C20] border border-stone-200 dark:border-stone-800 p-12 flex flex-col items-center justify-center gap-3 text-stone-600 dark:text-stone-400">
               <Loader2 className="w-6 h-6 animate-spin text-[#1B3B6F]" />
               <p className="text-sm">
                 Searching Open Library & external archives for “{trimmedQuery}”...
               </p>
             </div>
           ) : error ? (
-            <div className="bg-white border border-stone-200 p-8 text-center space-y-3">
+            <div className="bg-white dark:bg-[#1C1C20] border border-stone-200 dark:border-stone-800 p-8 text-center space-y-3">
               <p className="text-sm text-stone-700">{error}</p>
               <button
                 type="button"
@@ -293,7 +293,7 @@ export function ExternalBooksSection({
             </div>
           ) : (
             searchedQuery === trimmedQuery && (
-              <div className="bg-white border border-stone-200 p-8 text-center text-sm text-stone-600">
+              <div className="bg-white dark:bg-[#1C1C20] border border-stone-200 dark:border-stone-800 p-8 text-center text-sm text-stone-600 dark:text-stone-400">
                 No external volumes were found for “{trimmedQuery}”. Try a
                 broader title, author name, or ISBN.
               </div>

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Bookmark,
+  BookOpen,
   Check,
   History,
   Plus,
@@ -11,7 +12,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  LIBRARIAN_AVATAR_IMAGE,
   LIBRARY_CATALOG,
   getBookById,
   type LibraryBook,
@@ -160,7 +160,6 @@ export function LibrarianDrawer({
   const [isSending, setIsSending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
-  const [avatarFailed, setAvatarFailed] = useState(false);
   const [optimisticUserMsg, setOptimisticUserMsg] = useState<string | null>(
     null
   );
@@ -327,28 +326,19 @@ export function LibrarianDrawer({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Reference Desk Header */}
-        <div className="px-6 py-4 border-b border-stone-200 bg-white flex items-center justify-between gap-4 shrink-0">
+        <div className="px-6 py-4 border-b border-stone-200 dark:border-stone-800 bg-white dark:bg-[#16161A] flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-11 h-11 overflow-hidden border border-stone-200 bg-stone-100 shrink-0">
-              {!avatarFailed ? (
-                <img
-                  src={LIBRARIAN_AVATAR_IMAGE}
-                  alt="Clara Vance, Head Reference Librarian"
-                  referrerPolicy="no-referrer"
-                  onError={() => setAvatarFailed(true)}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center font-serif text-base font-semibold text-stone-700">
-                  CV
-                </div>
-              )}
+            <div
+              className="w-10 h-10 border border-[#1B3B6F]/30 dark:border-[#D4A373]/40 bg-[#1B3B6F] dark:bg-[#232A36] text-[#FAF9F6] dark:text-[#D4A373] flex items-center justify-center shrink-0"
+              aria-hidden="true"
+            >
+              <BookOpen className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h2 className="font-serif text-xl font-semibold text-stone-900 leading-tight truncate">
+              <h2 className="font-serif text-xl font-semibold text-stone-900 dark:text-stone-100 leading-tight truncate">
                 Clara Vance
               </h2>
-              <p className="text-xs text-stone-500 truncate">
+              <p className="text-xs text-stone-500 dark:text-stone-400 truncate">
                 Reference Librarian · Athenaeum Desk
               </p>
             </div>

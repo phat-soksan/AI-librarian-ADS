@@ -92,7 +92,7 @@ export const COLLECTIONS: CollectionName[] = [
   'Poetry, Drama & Letters',
 ];
 
-export const HERO_READING_ROOM_IMAGE = '/src/assets/images/hero_reading_room_1796782748416.jpg';
+export const HERO_READING_ROOM_IMAGE = '/src/assets/images/hero_reading_room_minimal.jpg';
 export const LIBRARIAN_AVATAR_IMAGE = '/src/assets/images/librarian_avatar_1796782750164.jpg';
 
 const CALL_PREFIX: Record<CollectionName, string> = {

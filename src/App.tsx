@@ -15,7 +15,6 @@ import {
 import {
   COLLECTIONS,
   HERO_READING_ROOM_IMAGE,
-  LIBRARIAN_AVATAR_IMAGE,
   LIBRARY_CATALOG,
   type AvailabilityStatus,
   type CollectionName,
@@ -110,7 +109,6 @@ export default function App() {
     string | null
   >(null);
   const [heroImageFailed, setHeroImageFailed] = useState(false);
-  const [librarianThumbFailed, setLibrarianThumbFailed] = useState(false);
 
   const filteredBooks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -300,13 +298,13 @@ export default function App() {
                   onClick={() => setActiveSection(key)}
                   className={`py-1 transition-colors whitespace-nowrap shrink-0 border-b ${
                     isActive
-                      ? 'text-stone-900 border-[#1B3B6F]'
-                      : 'text-stone-600 border-transparent hover:text-stone-900'
+                      ? 'text-stone-900 dark:text-stone-100 border-[#1B3B6F] dark:border-[#D4A373]'
+                      : 'text-stone-600 dark:text-stone-400 border-transparent hover:text-stone-900 dark:hover:text-stone-100'
                   }`}
                 >
                   {label}
                   {key === 'shelf' && shelfCount > 0 ? (
-                    <span className="ml-1.5 font-mono text-xs text-stone-500 tabular-nums">
+                    <span className="ml-1.5 font-mono text-xs text-stone-500 dark:text-stone-400 tabular-nums">
                       ({shelfCount})
                     </span>
                   ) : null}
@@ -385,8 +383,8 @@ export default function App() {
               onClick={() => setActiveSection(key)}
               className={`py-1 whitespace-nowrap shrink-0 border-b ${
                 activeSection === key
-                  ? 'text-stone-900 border-[#1B3B6F]'
-                  : 'text-stone-600 border-transparent'
+                  ? 'text-stone-900 dark:text-stone-100 border-[#1B3B6F] dark:border-[#D4A373]'
+                  : 'text-stone-600 dark:text-stone-400 border-transparent'
               }`}
             >
               {label}
@@ -406,13 +404,13 @@ export default function App() {
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
                 <div className="lg:col-span-6 flex flex-col justify-between py-2">
                   <div className="space-y-5">
-                    <p className="text-xs uppercase tracking-widest text-stone-500">
+                    <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400">
                       Athenaeum Archival Holdings
                     </p>
-                    <h1 className="font-serif text-4xl sm:text-5xl lg:text-[54px] font-semibold text-stone-900 leading-[1.08] text-balance">
+                    <h1 className="font-serif text-4xl sm:text-5xl lg:text-[54px] font-semibold text-stone-900 dark:text-stone-100 leading-[1.08] text-balance">
                       Rare monographs, enduring letters, and guided reference inquiry.
                     </h1>
-                    <p className="text-base text-stone-600 leading-relaxed max-w-xl">
+                    <p className="text-base text-stone-600 dark:text-stone-400 leading-relaxed max-w-xl">
                       Explore {LIBRARY_CATALOG.length} digitized editions
                       spanning literary novels, astronomy, botany, architecture,
                       and letters—or consult Clara Vance at our AI Reference
@@ -430,14 +428,14 @@ export default function App() {
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Search by title, author, subject, or call number…"
                         aria-label="Search library catalog"
-                        className="w-full bg-white border border-stone-300 pl-10 pr-10 py-3 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-[#1B3B6F]"
+                        className="w-full bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 pl-10 pr-10 py-3 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-[#1B3B6F] dark:focus:border-[#D4A373]"
                       />
                       {searchQuery && (
                         <button
                           type="button"
                           onClick={() => setSearchQuery('')}
                           aria-label="Clear search"
-                          className="absolute right-3 p-1 text-stone-400 hover:text-stone-700"
+                          className="absolute right-3 p-1 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200"
                         >
                           <X className="w-4 h-4" />
                         </button>
@@ -468,7 +466,7 @@ export default function App() {
 
                 {/* Right Column: Sunlit Reading Hall */}
                 <div className="lg:col-span-6 flex flex-col">
-                  <div className="flex-1 min-h-[280px] lg:min-h-[380px] bg-stone-200 border border-stone-200 overflow-hidden">
+                  <div className="flex-1 min-h-[280px] lg:min-h-[380px] bg-stone-200 dark:bg-stone-800 border border-stone-200 dark:border-stone-800 overflow-hidden">
                     {!heroImageFailed ? (
                       <img
                         src={HERO_READING_ROOM_IMAGE}
@@ -485,43 +483,43 @@ export default function App() {
                       </div>
                     )}
                   </div>
-                  <p className="text-xs font-serif italic text-stone-500 mt-2">
+                  <p className="text-xs font-serif italic text-stone-500 dark:text-stone-400 mt-2">
                     Fig. 1 — North Clerestory Reading Hall and Reference Gallery.
                   </p>
                 </div>
               </div>
 
               {/* Operational Utility Strip (4-Column Full-Width Below Hero) */}
-              <div className="mt-10 grid grid-cols-2 lg:grid-cols-4 border-y border-stone-200 py-4 gap-6 text-xs">
+              <div className="mt-10 grid grid-cols-2 lg:grid-cols-4 border-y border-stone-200 dark:border-stone-800 py-4 gap-6 text-xs">
                 <div>
-                  <span className="text-stone-500 uppercase tracking-wider block">
+                  <span className="text-stone-500 dark:text-stone-400 uppercase tracking-wider block">
                     Catalog Holdings
                   </span>
-                  <span className="text-sm font-medium text-stone-900 tabular-nums mt-0.5 block">
+                  <span className="text-sm font-medium text-stone-900 dark:text-stone-100 tabular-nums mt-0.5 block">
                     {LIBRARY_CATALOG.length} Curated Volumes
                   </span>
                 </div>
                 <div>
-                  <span className="text-stone-500 uppercase tracking-wider block">
+                  <span className="text-stone-500 dark:text-stone-400 uppercase tracking-wider block">
                     Disciplines
                   </span>
-                  <span className="text-sm font-medium text-stone-900 tabular-nums mt-0.5 block">
+                  <span className="text-sm font-medium text-stone-900 dark:text-stone-100 tabular-nums mt-0.5 block">
                     {COLLECTIONS.length} Curated Genres
                   </span>
                 </div>
                 <div>
-                  <span className="text-stone-500 uppercase tracking-wider block">
+                  <span className="text-stone-500 dark:text-stone-400 uppercase tracking-wider block">
                     Reference Desk
                   </span>
-                  <span className="text-sm font-medium text-stone-900 mt-0.5 block">
+                  <span className="text-sm font-medium text-stone-900 dark:text-stone-100 mt-0.5 block">
                     Clara Vance · AI Librarian
                   </span>
                 </div>
                 <div>
-                  <span className="text-stone-500 uppercase tracking-wider block">
+                  <span className="text-stone-500 dark:text-stone-400 uppercase tracking-wider block">
                     Digital Circulation
                   </span>
-                  <span className="text-sm font-medium text-stone-900 tabular-nums mt-0.5 block">
+                  <span className="text-sm font-medium text-stone-900 dark:text-stone-100 tabular-nums mt-0.5 block">
                     14-Day Standard Loan
                   </span>
                 </div>
@@ -530,31 +528,22 @@ export default function App() {
 
             {/* AI Reference Desk Invitation Strip */}
             <section className="max-w-7xl mx-auto px-6 sm:px-10 pb-12">
-              <div className="bg-[#F2EFE9] border border-stone-200 p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+              <div className="bg-[#F2EFE9] dark:bg-[#1A1A1E] border border-stone-200 dark:border-stone-800 p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                 <div className="flex items-start sm:items-center gap-4">
-                  <div className="w-14 h-14 overflow-hidden border border-stone-300 bg-white shrink-0">
-                    {!librarianThumbFailed ? (
-                      <img
-                        src={LIBRARIAN_AVATAR_IMAGE}
-                        alt="Clara Vance"
-                        referrerPolicy="no-referrer"
-                        onError={() => setLibrarianThumbFailed(true)}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center font-serif text-lg font-semibold text-stone-700">
-                        CV
-                      </div>
-                    )}
+                  <div
+                    className="w-12 h-12 border border-[#1B3B6F]/30 dark:border-[#D4A373]/40 bg-[#1B3B6F] dark:bg-[#232A36] text-[#FAF9F6] dark:text-[#D4A373] flex items-center justify-center shrink-0"
+                    aria-hidden="true"
+                  >
+                    <BookOpen className="w-5 h-5" />
                   </div>
                   <div>
-                    <p className="text-xs uppercase tracking-widest text-stone-500">
+                    <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400">
                       AI Reference Desk
                     </p>
-                    <h2 className="font-serif text-2xl font-semibold text-stone-900">
+                    <h2 className="font-serif text-2xl font-semibold text-stone-900 dark:text-stone-100">
                       Not sure where to begin? Ask Clara Vance.
                     </h2>
-                    <p className="text-sm text-stone-600 mt-0.5">
+                    <p className="text-sm text-stone-600 dark:text-stone-400 mt-0.5">
                       Ask for thematic reading lists, call numbers, or
                       side-by-side comparisons across any collection.
                     </p>
@@ -569,7 +558,7 @@ export default function App() {
                         'Recommend three atmospheric novels from the Novels & Fiction collection.'
                       )
                     }
-                    className="px-3.5 py-2 text-xs font-medium bg-white border border-stone-300 text-stone-800 hover:border-[#1B3B6F] transition-colors whitespace-nowrap"
+                    className="px-3.5 py-2 text-xs font-medium bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-stone-800 dark:text-stone-200 hover:border-[#1B3B6F] dark:hover:border-[#D4A373] transition-colors whitespace-nowrap"
                   >
                     Literary Novels
                   </button>
@@ -580,7 +569,7 @@ export default function App() {
                         'Recommend books about architecture, stone, and natural daylight.'
                       )
                     }
-                    className="px-3.5 py-2 text-xs font-medium bg-white border border-stone-300 text-stone-800 hover:border-[#1B3B6F] transition-colors whitespace-nowrap"
+                    className="px-3.5 py-2 text-xs font-medium bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-stone-800 dark:text-stone-200 hover:border-[#1B3B6F] dark:hover:border-[#D4A373] transition-colors whitespace-nowrap"
                   >
                     Architecture & Light
                   </button>
@@ -591,7 +580,7 @@ export default function App() {
                         'What botany or natural history illustrations are available?'
                       )
                     }
-                    className="px-3.5 py-2 text-xs font-medium bg-white border border-stone-300 text-stone-800 hover:border-[#1B3B6F] transition-colors whitespace-nowrap"
+                    className="px-3.5 py-2 text-xs font-medium bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-stone-800 dark:text-stone-200 hover:border-[#1B3B6F] dark:hover:border-[#D4A373] transition-colors whitespace-nowrap"
                   >
                     Botanical Plates
                   </button>
@@ -619,12 +608,12 @@ export default function App() {
               id="catalog-stacks"
               className="max-w-7xl mx-auto px-6 sm:px-10 pb-20 space-y-8"
             >
-              <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-stone-200 pb-5">
+              <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-stone-200 dark:border-stone-800 pb-5">
                 <div>
-                  <p className="text-xs uppercase tracking-widest text-stone-500 mb-1">
+                  <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400 mb-1">
                     Catalogue Raisonne
                   </p>
-                  <h2 className="font-serif text-3xl font-semibold text-stone-900">
+                  <h2 className="font-serif text-3xl font-semibold text-stone-900 dark:text-stone-100">
                     The Stacks
                   </h2>
                 </div>
@@ -641,7 +630,7 @@ export default function App() {
                         e.target.value as 'All' | 'Readable' | AvailabilityStatus
                       )
                     }
-                    className="bg-white border border-stone-300 px-3 py-2 text-xs text-stone-800 focus:outline-none focus:border-[#1B3B6F]"
+                    className="bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 px-3 py-2 text-xs text-stone-800 dark:text-stone-200 focus:outline-none focus:border-[#1B3B6F] dark:focus:border-[#D4A373]"
                   >
                     <option value="All">All Availability</option>
                     <option value="Readable">Available to Read (Full Text)</option>
@@ -657,7 +646,7 @@ export default function App() {
                     id="catalog-sort"
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value as SortOption)}
-                    className="bg-white border border-stone-300 px-3 py-2 text-xs text-stone-800 focus:outline-none focus:border-[#1B3B6F]"
+                    className="bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 px-3 py-2 text-xs text-stone-800 dark:text-stone-200 focus:outline-none focus:border-[#1B3B6F] dark:focus:border-[#D4A373]"
                   >
                     <option value="featured">Curatorial Order</option>
                     <option value="title-asc">Title (A–Z)</option>
@@ -678,8 +667,8 @@ export default function App() {
                       onClick={() => setSelectedCollection(col)}
                       className={`px-3.5 py-2 text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
                         active
-                          ? 'bg-stone-900 text-white border-stone-900'
-                          : 'bg-white text-stone-700 border-stone-200 hover:border-stone-400'
+                          ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 border-stone-900 dark:border-stone-100'
+                          : 'bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-300 border-stone-200 dark:border-stone-800 hover:border-stone-400 dark:hover:border-stone-600'
                       }`}
                     >
                       {col}
@@ -689,7 +678,7 @@ export default function App() {
               </div>
 
               {/* Results Count */}
-              <div className="flex items-center justify-between text-xs text-stone-500">
+              <div className="flex items-center justify-between text-xs text-stone-500 dark:text-stone-400">
                 <span className="tabular-nums">
                   Showing {filteredBooks.length} of {LIBRARY_CATALOG.length}{' '}
                   volumes
@@ -730,7 +719,7 @@ export default function App() {
                     return (
                       <article
                         key={book.id}
-                        className="group bg-white border border-stone-200 flex flex-col justify-between transition-colors hover:border-stone-400"
+                        className="group bg-white dark:bg-[#1C1C20] border border-stone-200 dark:border-stone-800 flex flex-col justify-between transition-colors hover:border-stone-400 dark:hover:border-stone-600"
                       >
                         <div className="p-6 space-y-5">
                           <button
@@ -743,7 +732,7 @@ export default function App() {
 
                           <div className="space-y-2">
                             {/* Zero-Pill Unboxed Metadata Line */}
-                            <div className="flex items-center gap-2 text-xs text-stone-500 truncate">
+                            <div className="flex items-center gap-2 text-xs text-stone-500 dark:text-stone-400 truncate">
                               <span className="truncate">{book.collection}</span>
                               <span aria-hidden="true">·</span>
                               <span className="tabular-nums shrink-0">
@@ -760,36 +749,36 @@ export default function App() {
                               onClick={() => setInspectedBook(book)}
                               className="text-left block"
                             >
-                              <h3 className="font-serif text-2xl font-semibold text-stone-900 group-hover:text-[#1B3B6F] transition-colors leading-snug text-balance">
+                              <h3 className="font-serif text-2xl font-semibold text-stone-900 dark:text-stone-100 group-hover:text-[#1B3B6F] dark:group-hover:text-[#D4A373] transition-colors leading-snug text-balance">
                                 {book.title}
                               </h3>
                             </button>
 
-                            <p className="text-xs font-medium text-stone-700">
+                            <p className="text-xs font-medium text-stone-700 dark:text-stone-300">
                               {book.author} ·{' '}
-                              <span className="text-amber-700 font-medium">
+                              <span className="text-amber-700 dark:text-amber-400 font-medium">
                                 ★ {book.onlineRating.toFixed(1)}
                               </span>{' '}
                               ·{' '}
-                              <span className="text-stone-500 font-normal tabular-nums">
+                              <span className="text-stone-500 dark:text-stone-400 font-normal tabular-nums">
                                 {((book.downloadCount + book.onlineReaderCount + (bookStats.readerCounts[book.id] ?? 0)) / 1000).toFixed(1)}k readers
                               </span>
                             </p>
 
-                            <p className="text-sm text-stone-600 leading-relaxed line-clamp-2">
+                            <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed line-clamp-2">
                               {book.synopsis}
                             </p>
                           </div>
                         </div>
 
-                        <div className="px-6 py-3.5 border-t border-stone-200/80 flex items-center justify-between gap-4 text-xs">
+                        <div className="px-6 py-3.5 border-t border-stone-200/80 dark:border-stone-800 flex items-center justify-between gap-4 text-xs">
                           {book.hasFullText ? (
-                            <span className="inline-flex items-center gap-1.5 font-medium text-[#1C4532]">
+                            <span className="inline-flex items-center gap-1.5 font-medium text-[#1C4532] dark:text-emerald-400">
                               <BookOpen className="w-3.5 h-3.5 shrink-0" />
                               <span>Available to Read</span>
                             </span>
                           ) : (
-                            <span className="text-stone-500">
+                            <span className="text-stone-500 dark:text-stone-400">
                               {book.availability}
                             </span>
                           )}
@@ -810,8 +799,8 @@ export default function App() {
                               }}
                               className={`flex items-center gap-1 font-medium transition-colors whitespace-nowrap ${
                                 entry
-                                  ? 'text-[#1C4532]'
-                                  : 'text-stone-600 hover:text-stone-900'
+                                  ? 'text-[#1C4532] dark:text-emerald-400'
+                                  : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
                               }`}
                             >
                               {entry ? (
@@ -874,29 +863,29 @@ export default function App() {
                 return (
                   <div
                     key={col}
-                    className="bg-white border border-stone-200 p-7 flex flex-col justify-between gap-6"
+                    className="bg-white dark:bg-[#1C1C20] border border-stone-200 dark:border-stone-800 p-7 flex flex-col justify-between gap-6"
                   >
                     <div className="space-y-3">
-                      <div className="flex items-center justify-between text-xs text-stone-500 font-mono">
+                      <div className="flex items-center justify-between text-xs text-stone-500 dark:text-stone-400 font-mono">
                         <span>0{idx + 1}.</span>
                         <span className="tabular-nums">
                           {colBooks.length} Volumes
                         </span>
                       </div>
-                      <h2 className="font-serif text-2xl font-semibold text-stone-900">
+                      <h2 className="font-serif text-2xl font-semibold text-stone-900 dark:text-stone-100">
                         {col}
                       </h2>
-                      <p className="text-sm text-stone-600 leading-relaxed">
+                      <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
                         {COLLECTION_DESCRIPTIONS[col]}
                       </p>
 
-                      <ul className="pt-2 border-t border-stone-100 space-y-1.5 text-xs text-stone-700">
+                      <ul className="pt-2 border-t border-stone-100 dark:border-stone-800 space-y-1.5 text-xs text-stone-700 dark:text-stone-300">
                         {colBooks.map((b) => (
                           <li key={b.id} className="truncate">
                             <button
                               type="button"
                               onClick={() => setInspectedBook(b)}
-                              className="hover:text-[#1B3B6F] hover:underline text-left truncate max-w-full"
+                              className="hover:text-[#1B3B6F] dark:hover:text-[#D4A373] hover:underline text-left truncate max-w-full"
                             >
                               {b.title.split(':')[0]} ({b.year})
                             </button>
@@ -912,7 +901,7 @@ export default function App() {
                           setSelectedCollection(col);
                           setActiveSection('catalog');
                         }}
-                        className="text-xs font-medium text-[#1B3B6F] hover:underline flex items-center gap-1 whitespace-nowrap"
+                        className="text-xs font-medium text-[#1B3B6F] dark:text-[#D4A373] hover:underline flex items-center gap-1 whitespace-nowrap"
                       >
                         <span>View in Catalog</span>
                         <ArrowRight className="w-3.5 h-3.5" />
@@ -925,7 +914,7 @@ export default function App() {
                             `Give me an overview of the ${col} collection and suggest where to start.`
                           )
                         }
-                        className="text-xs text-stone-600 hover:text-stone-900 whitespace-nowrap"
+                        className="text-xs text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 whitespace-nowrap"
                       >
                         Ask Clara
                       </button>
@@ -973,7 +962,7 @@ export default function App() {
       </main>
 
       {/* Quiet Editorial Footer */}
-      <footer className="border-t border-stone-200 bg-white">
+      <footer className="border-t border-stone-200 dark:border-stone-800 bg-white dark:bg-[#111113]">
         <div className="max-w-7xl mx-auto px-6 sm:px-10 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-stone-500">
           <div className="flex items-center gap-3">
             <span className="font-serif text-base font-semibold text-stone-900">
